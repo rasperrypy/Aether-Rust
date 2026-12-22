@@ -1,0 +1,8 @@
+#!/bin/sh
+# Envoie chaque nouveau commit sur GitHub.
+# Un echec n'annule pas le commit : les changements restent en local.
+branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+if [ -n "$branch" ] && git remote get-url origin >/dev/null 2>&1; then
+  git push -u origin "$branch" || echo "Echec du push vers GitHub. Les changements restent en local." >&2
+fi
+exit 0
