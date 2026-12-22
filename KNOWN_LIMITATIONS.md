@@ -16,31 +16,50 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
 ## World generation
 
 - Two generators exist, selected by `level_type`:
-  - `flat`: bedrock y = -64, dirt at -63 and -62, grass block at -61, air above.
-  - `default`: value-noise hills roughly y = 60..88, sand shores, water up to sea level 63,
-    bedrock at y = -64, deterministic ore veins (coal, iron, copper, gold, redstone, lapis,
-    diamond, emerald), 3D-noise caves in dry-land columns below the top six layers, sparse oak
-    and birch trees kept inside each chunk, and sparse short grass, poppies and dandelions.
-- The biome is always `minecraft:plains`; there are no other biomes, structures, villages,
-  ravines, aquifers, deepslate layers, ocean monuments or vegetation types beyond the above.
-- The generator is deterministic per seed but is not Mojang's noise generator; seeds are not
-  compatible with vanilla world generation.
+  - `flat`: bedrock y = -64, dirt at -63 and -62, grass block at -61, air above, plains biome.
+  - `default`: a multi-biome overworld modelled on vanilla 26.3. Climate fields (continentalness,
+    erosion, temperature, humidity, weirdness and rivers) select 44 overworld biomes: oceans
+    (cold, frozen, lukewarm, warm and deep variants), beaches, stony shore, rivers, plains,
+    sunflower plains, forests, taiga, snowy lands, ice spikes, desert, savanna, badlands,
+    jungles, swamp, cherry grove, meadow, mushroom fields, windswept hills/forest, grove, snowy
+    slopes and frozen/jagged/stony peaks. Height follows continental shelves, coastal plains,
+    rolling hills and mountains (about y = 20..220) with sea level 63. Columns have biome surface
+    layers (grass, sand, red sand with terracotta bands, snow, gravel, stone, mycelium, clay,
+    podzol) over stone with deepslate below y = 0 and bedrock at y = -64. Cell-interpolated 3D
+    noise carves cheese caves and spaghetti tunnels, with lava below y = -54 and water in caves
+    under oceans. Ores follow vanilla-like vein counts, sizes and triangular height ranges (coal,
+    iron, copper, gold, redstone, lapis, diamond, and emerald in mountains) with deepslate
+    variants below y = 0, plus stone blobs (andesite, diorite, granite, tuff, dirt, gravel).
+    Trees (oak, birch, spruce, dark oak, acacia, jungle, cherry, swamp oak), giant mushrooms,
+    cacti, flowers, grass, ferns, dead bushes, seagrass and ice on frozen water are placed per
+    biome.
+- Biome ids are stored per 4×4×4 cell (64 cells per section), sent in the chunk biome
+  containers and saved in Anvil NBT. The generator is deterministic per seed, but it is **not**
+  Mojang's noise router and not a full vanilla worldgen port: climate and density fields are
+  Aether's own Perlin noise, terrain is a height field plus noise caves (no vanilla
+  density-function splines or beardifier), aquifers are approximated by cave water under oceans
+  (no local water tables), trees and plants are clipped to their own chunk, and there are no
+  ravines, carvers, structures, villages, ocean monuments or biome-specific mob spawns. Seeds
+  therefore do not produce the same world as vanilla.
 - The nether and the end do not exist. Only `minecraft:overworld` is playable; no portals or
   dimension travel.
 - Lighting is static. The flat-world light layout matches vanilla captures; the default generator
-  computes per-section sky light from the column heightmap and there is no block light. Placing or
+  computes per-section sky light from the column heightmap (trees count as blockers, cave air
+  below the surface keeps the column's sky light) and there is no block light. Placing or
   breaking blocks does not update sky or block light, and there is no light propagation. Ores,
   caves and trees are sent with the chunk; torches and glowing blocks do not emit light.
-- World height is the standard 26.3 range (-64 to 319); generators only fill the lowest sections;
-  all sections above are air.
+- World height is the standard 26.3 range (-64 to 319); the default generator fills terrain up to
+  about y = 240 with trees, and higher sections are air.
 
 ## Blocks and simulation
 
 - Only the blocks listed in the drop table (see `core.rs::block_drop`) have accurate drops; they
   produce one item without tool requirements, shears, silk touch, fortune, experience or random
-  amounts. Grass drops dirt, stone drops cobblestone, ores drop their resource item (no
-  deepslate variants are generated), leaves drop a sapling, grass/ferns drop wheat seeds, and
-  blocks without a matching item drop nothing.
+  amounts. Grass drops dirt, stone drops cobblestone, deepslate drops cobbled deepslate, ores
+  (including deepslate variants) drop their resource item, oak and birch leaves drop a sapling
+  (other leaves drop themselves), grass/ferns drop wheat seeds, and blocks without a matching
+  item drop nothing. Generated flowers, mushrooms, cactus, dead bushes and seagrass drop
+  themselves.
 - Block breaking is instant on start/finish regardless of hardness or tools; there are no tool
   speeds, durability, particles, sounds or experience. Bedrock cannot be broken; other normally
   unbreakable blocks are not specially protected except as listed.

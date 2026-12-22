@@ -4,7 +4,7 @@
 //! multi-biome overworld modelled on vanilla 26.3:
 //!
 //! - climate fields (continentalness, erosion, temperature, humidity,
-//!   weirdness and rivers) select from 45 overworld biomes;
+//!   weirdness and rivers) select from 44 overworld biomes;
 //! - terrain height follows continental shelves, coastal plains, rolling
 //!   hills, windswept mountains and snowy peaks, with sea level at y = 63;
 //! - columns have biome-aware surface layers (grass and dirt, sand and
