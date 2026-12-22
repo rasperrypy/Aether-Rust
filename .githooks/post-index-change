@@ -1,0 +1,14 @@
+#!/bin/sh
+# Envoie sur GitHub chaque modification de l'index.
+# Les fichiers ignorés par .gitignore (build, cibles, caches) ne sont pas envoyés.
+# Un echec n'annule rien : les changements restent en local.
+case "$1" in
+  updated)
+    GIT_TERMINAL_PROMPT=0 git commit --no-edit --no-verify -q -m "Modification automatique" >/dev/null 2>&1
+    branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+    if [ -n "$branch" ] && git remote get-url origin >/dev/null 2>&1; then
+      git push -u origin "$branch" >/dev/null 2>&1 || echo "Echec du push vers GitHub. Les changements restent en local." >&2
+    fi
+    ;;
+esac
+exit 0
