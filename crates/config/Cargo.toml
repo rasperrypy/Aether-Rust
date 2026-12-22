@@ -1,0 +1,10 @@
+[package]
+name = "aether-config"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror.workspace = true
+toml = "0.8"

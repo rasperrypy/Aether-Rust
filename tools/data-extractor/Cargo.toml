@@ -1,0 +1,13 @@
+[package]
+name = "aether-data-extractor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "aether-data-extractor"
+path = "src/main.rs"
+
+[dependencies]
+sha1 = "0.10"

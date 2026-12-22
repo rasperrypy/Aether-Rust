@@ -1,0 +1,19 @@
+[package]
+name = "aether-benchmark"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "aether-benchmark"
+path = "src/main.rs"
+
+[dependencies]
+aether-compression.workspace = true
+aether-crypto.workspace = true
+aether-data.workspace = true
+aether-network.workspace = true
+aether-nbt.workspace = true
+aether-protocol.workspace = true
+aether-world.workspace = true

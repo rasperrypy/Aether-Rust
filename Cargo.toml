@@ -1,0 +1,59 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/util",
+    "crates/nbt",
+    "crates/compression",
+    "crates/crypto",
+    "crates/protocol",
+    "crates/data",
+    "crates/auth",
+    "crates/config",
+    "crates/metrics",
+    "crates/tick",
+    "crates/network",
+    "crates/storage",
+    "crates/world",
+    "crates/server",
+    "tools/protocol-generator",
+    "tools/registry-generator",
+    "tools/benchmark",
+    "tools/data-extractor",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Aether Server contributors"]
+repository = "https://example.invalid/aether-server"
+rust-version = "1.85"
+
+[workspace.dependencies]
+aether-util = { path = "crates/util" }
+aether-nbt = { path = "crates/nbt" }
+aether-compression = { path = "crates/compression" }
+aether-crypto = { path = "crates/crypto" }
+aether-protocol = { path = "crates/protocol" }
+aether-data = { path = "crates/data" }
+aether-auth = { path = "crates/auth" }
+aether-config = { path = "crates/config" }
+aether-metrics = { path = "crates/metrics" }
+aether-tick = { path = "crates/tick" }
+aether-network = { path = "crates/network" }
+aether-storage = { path = "crates/storage" }
+aether-world = { path = "crates/world" }
+bytes = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal", "io-std"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+
+[profile.bench]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

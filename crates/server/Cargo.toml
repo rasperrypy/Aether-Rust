@@ -1,0 +1,30 @@
+[package]
+name = "aether-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "aether-server"
+path = "src/main.rs"
+
+[dependencies]
+aether-auth.workspace = true
+aether-config.workspace = true
+aether-crypto.workspace = true
+aether-data.workspace = true
+aether-metrics.workspace = true
+aether-nbt.workspace = true
+aether-network.workspace = true
+aether-protocol.workspace = true
+aether-storage.workspace = true
+aether-tick.workspace = true
+aether-util.workspace = true
+aether-world.workspace = true
+bytes.workspace = true
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio.workspace = true
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

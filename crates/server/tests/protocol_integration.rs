@@ -1,0 +1,1636 @@
+//! End-to-end protocol tests: start the real `aether-server` binary on a free
+//! local port and drive it with a small test client built on `aether-network`
+//! and `aether-protocol`.
+
+use std::collections::VecDeque;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use aether_data as data;
+use aether_network::RawConn;
+use aether_protocol::buf::Reader;
+use aether_protocol::ids;
+use aether_protocol::Writer;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("aether-it-{}-{}", name, std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn free_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().port()
+}
+
+struct ServerProc {
+    child: Child,
+    dir: PathBuf,
+}
+
+impl ServerProc {
+    fn stop_and_wait(&mut self, timeout: Duration) -> Option<std::process::ExitStatus> {
+        let start = Instant::now();
+        while start.elapsed() < timeout {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                return Some(status);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = self.child.kill();
+        None
+    }
+}
+
+impl Drop for ServerProc {
+    fn drop(&mut self) {
+        if let Ok(None) = self.child.try_wait() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+fn write_config(dir: &Path, port: u16, world_dir: &Path, ops: &[&str]) -> PathBuf {
+    let world = world_dir.to_string_lossy().replace('\\', "/");
+    let ops_list = ops.iter().map(|o| format!("\"{}\"", o)).collect::<Vec<_>>().join(", ");
+    let toml = format!(
+        "bind = \"127.0.0.1:{port}\"\n\
+         motd = \"Aether Test Server\"\n\
+         max_players = 10\n\
+         view_distance = 2\n\
+         simulation_distance = 2\n\
+         online_mode = false\n\
+         compression_threshold = 256\n\
+         world_dir = \"{world}\"\n\
+         level_name = \"test\"\n\
+         seed = 12345\n\
+         level_type = \"flat\"\n\
+         difficulty = \"normal\"\n\
+         gamemode = \"survival\"\n\
+         ops = [{ops_list}]\n\
+         whitelist_enabled = false\n\
+         whitelist = []\n\
+         autosave_seconds = 0\n\
+         keepalive_timeout_seconds = 30\n\
+         spawn_passive_mobs = false\n"
+    );
+    let config_path = dir.join("aether.toml");
+    std::fs::write(&config_path, toml).unwrap();
+    config_path
+}
+
+fn spawn_server(dir: &Path, config_path: PathBuf) -> ServerProc {
+    let log = File::create(dir.join("server.log")).unwrap();
+    let log_err = log.try_clone().unwrap();
+    let child = Command::new(env!("CARGO_BIN_EXE_aether-server"))
+        .arg("--config")
+        .arg(&config_path)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(log))
+        .stderr(Stdio::from(log_err))
+        .spawn()
+        .expect("spawn aether-server");
+    ServerProc { child, dir: dir.to_path_buf() }
+}
+
+async fn wait_for_port(port: u16) -> bool {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(15) {
+        if let Ok(stream) = TcpStream::connect(("127.0.0.1", port)).await {
+            drop(stream);
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    false
+}
+
+fn split(data: &[u8]) -> (i32, &[u8]) {
+    let mut r = Reader::new(data);
+    let id = r.read_varint().unwrap();
+    let pos = r.position();
+    (id, &data[pos..])
+}
+
+fn log_tail(server: &ServerProc) -> String {
+    std::fs::read_to_string(server.dir.join("server.log")).unwrap_or_default()
+}
+
+// ---------------------------------------------------------------------------
+// Test client
+// ---------------------------------------------------------------------------
+
+struct Client {
+    conn: RawConn,
+    pending: VecDeque<(i32, Vec<u8>)>,
+    skipped: Vec<(i32, Vec<u8>)>,
+    name: String,
+    registries_seen: Vec<Vec<u8>>,
+    tags_seen: Option<Vec<u8>>,
+}
+
+impl Client {
+    async fn connect(port: u16) -> Client {
+        let stream = TcpStream::connect(("127.0.0.1", port)).await.expect("connect");
+        let conn = RawConn::new(stream).unwrap();
+        Client {
+            conn,
+            pending: VecDeque::new(),
+            skipped: Vec::new(),
+            name: String::new(),
+            registries_seen: Vec::new(),
+            tags_seen: None,
+        }
+    }
+
+    async fn send(&mut self, id: i32, body: &[u8]) {
+        let mut w = Writer::new();
+        w.write_varint(id);
+        w.write_raw(body);
+        self.conn.write_packet(&w.into_inner()).await.expect("write packet");
+    }
+
+    async fn next_raw(&mut self, timeout_ms: u64) -> Option<(i32, Vec<u8>)> {
+        if let Some(p) = self.pending.pop_front() {
+            return Some(p);
+        }
+        match tokio::time::timeout(Duration::from_millis(timeout_ms), self.conn.read_packet()).await {
+            Ok(Ok(data)) => {
+                let (id, body) = split(&data);
+                Some((id, body.to_vec()))
+            }
+            _ => None,
+        }
+    }
+
+    async fn wait_for(&mut self, id: i32, timeout_ms: u64) -> Option<Vec<u8>> {
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return None;
+            }
+            let (pid, body) = self.next_raw(remaining.as_millis() as u64).await?;
+            if pid == id {
+                return Some(body);
+            }
+            self.skipped.push((pid, body));
+        }
+    }
+
+    fn took(&mut self, id: i32) -> Option<Vec<u8>> {
+        if let Some(pos) = self.skipped.iter().position(|(pid, _)| *pid == id) {
+            Some(self.skipped.remove(pos).1)
+        } else {
+            None
+        }
+    }
+
+    fn count_seen(&mut self, id: i32) -> usize {
+        let n = self.skipped.iter().filter(|(pid, _)| *pid == id).count();
+        self.skipped.retain(|(pid, _)| *pid != id);
+        n
+    }
+
+    /// Performs handshake, offline login and configuration, then collects play
+    /// packets until the initial chunk batch is complete.
+    async fn join(port: u16, name: &str) -> Client {
+        let mut client = Client::connect(port).await;
+        client.name = name.to_string();
+        // Handshake
+        let mut w = Writer::new();
+        w.write_varint(777);
+        w.write_string("localhost");
+        w.write_u16(port);
+        w.write_varint(2);
+        client.send(ids::handshake_serverbound::INTENTION, &w.into_inner()).await;
+        // Login start
+        let mut w = Writer::new();
+        w.write_string(name);
+        w.write_uuid(&aether_util::Uuid::NIL);
+        client.send(ids::login_serverbound::HELLO, &w.into_inner()).await;
+
+        // Login responses
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let (id, body) = client.next_raw(remaining.as_millis() as u64).await.expect("login response");
+            match id {
+                ids::login_clientbound::LOGIN_COMPRESSION => {
+                    let mut r = Reader::new(&body);
+                    let threshold = r.read_varint().unwrap();
+                    assert_eq!(threshold, 256);
+                    client.conn.enable_compression(threshold).unwrap();
+                }
+                ids::login_clientbound::LOGIN_FINISHED => {
+                    let mut r = Reader::new(&body);
+                    let _uuid = r.read_uuid().unwrap();
+                    let got_name = r.read_string(16).unwrap();
+                    assert_eq!(got_name, name);
+                    let props = r.read_varint().unwrap();
+                    assert_eq!(props, 0);
+                    let _session = r.read_uuid().unwrap();
+                    break;
+                }
+                ids::login_clientbound::LOGIN_DISCONNECT => {
+                    panic!("login disconnected: {:?}", String::from_utf8_lossy(&body));
+                }
+                other => panic!("unexpected login packet {}", other),
+            }
+        }
+        client.send(ids::login_serverbound::LOGIN_ACKNOWLEDGED, &[]).await;
+
+        // Configuration
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let (id, body) = client.next_raw(remaining.as_millis() as u64).await.expect("config packet");
+            match id {
+                ids::configuration_clientbound::SELECT_KNOWN_PACKS => {
+                    // Reply with an empty known-pack list (one count VarInt 0).
+                    let mut w = Writer::new();
+                    w.write_varint(0);
+                    client.send(ids::configuration_serverbound::SELECT_KNOWN_PACKS, &w.into_inner()).await;
+                }
+                ids::configuration_clientbound::REGISTRY_DATA => {
+                    client.registries_seen.push(body);
+                }
+                ids::configuration_clientbound::UPDATE_TAGS => {
+                    client.tags_seen = Some(body);
+                }
+                ids::configuration_clientbound::CUSTOM_PAYLOAD
+                | ids::configuration_clientbound::UPDATE_ENABLED_FEATURES => {}
+                ids::configuration_clientbound::FINISH_CONFIGURATION => {
+                    client.send(ids::configuration_serverbound::FINISH_CONFIGURATION, &[]).await;
+                    break;
+                }
+                ids::configuration_clientbound::DISCONNECT => {
+                    panic!("config disconnected: {:?}", String::from_utf8_lossy(&body));
+                }
+                other => panic!("unexpected config packet {}", other),
+            }
+        }
+
+        // Play: collect until the initial chunk batch is finished and the
+        // join broadcast (sent after the chunks) has arrived.
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut batch_finished = false;
+        let mut saw_join_message = false;
+        while !(batch_finished
+            && saw_join_message
+            && client.skipped.iter().filter(|(id, _)| *id == ids::play_clientbound::LEVEL_CHUNK_WITH_LIGHT).count() == 25)
+        {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                panic!("timeout waiting for join play packets; got {} packets", client.skipped.len());
+            }
+            let (id, body) = client.next_raw(remaining.as_millis() as u64).await.expect("play packet");
+            if id == ids::play_clientbound::CHUNK_BATCH_FINISHED {
+                batch_finished = true;
+            }
+            if id == ids::play_clientbound::SYSTEM_CHAT {
+                let mut r = Reader::new(&body);
+                if let Ok(tag) = r.read_nbt() {
+                    if format!("{:?}", tag).contains("joined the game") {
+                        saw_join_message = true;
+                    }
+                }
+            }
+            client.skipped.push((id, body));
+        }
+        client
+    }
+
+    async fn command(&mut self, command: &str) {
+        let mut w = Writer::new();
+        w.write_string(command);
+        w.write_i64(0);
+        w.write_i64(0);
+        w.write_varint(0);
+        w.write_varint(0);
+        w.write_raw(&[0, 0, 0]);
+        w.write_u8(1);
+        self.send(ids::play_serverbound::CHAT_COMMAND, &w.into_inner()).await;
+    }
+
+    async fn chat(&mut self, message: &str) {
+        let mut w = Writer::new();
+        w.write_string(message);
+        w.write_i64(0);
+        w.write_i64(0);
+        w.write_bool(false);
+        w.write_varint(0);
+        w.write_raw(&[0, 0, 0]);
+        w.write_u8(1);
+        self.send(ids::play_serverbound::CHAT, &w.into_inner()).await;
+    }
+
+    async fn move_to(&mut self, x: f64, y: f64, z: f64) {
+        let mut w = Writer::new();
+        w.write_f64(x);
+        w.write_f64(y);
+        w.write_f64(z);
+        w.write_u8(0x01);
+        self.send(ids::play_serverbound::MOVE_PLAYER_POS, &w.into_inner()).await;
+    }
+
+    async fn use_item_on(&mut self, x: i32, y: i32, z: i32, face: i32, sequence: i32) {
+        let mut w = Writer::new();
+        w.write_varint(0); // hand
+        w.write_i64(aether_protocol::packets::play::pack_position(x, y, z));
+        w.write_varint(face);
+        w.write_f32(0.5);
+        w.write_f32(0.5);
+        w.write_f32(0.5);
+        w.write_bool(false);
+        w.write_bool(false);
+        w.write_varint(sequence);
+        self.send(ids::play_serverbound::USE_ITEM_ON, &w.into_inner()).await;
+    }
+
+    async fn dig(&mut self, x: i32, y: i32, z: i32, status: i32, sequence: i32) {
+        let mut w = Writer::new();
+        w.write_varint(status);
+        w.write_i64(aether_protocol::packets::play::pack_position(x, y, z));
+        w.write_i8(1);
+        w.write_varint(sequence);
+        self.send(ids::play_serverbound::PLAYER_ACTION, &w.into_inner()).await;
+    }
+
+    async fn attack(&mut self, target: i32) {
+        let mut w = Writer::new();
+        w.write_varint(target);
+        self.send(ids::play_serverbound::ATTACK, &w.into_inner()).await;
+    }
+
+    async fn suggest(&mut self, transaction_id: i32, text: &str) -> (i32, i32, Vec<String>) {
+        let mut w = Writer::new();
+        w.write_varint(transaction_id);
+        w.write_string(text);
+        self.send(ids::play_serverbound::COMMAND_SUGGESTION, &w.into_inner()).await;
+        let body = self
+            .wait_for(ids::play_clientbound::COMMAND_SUGGESTIONS, 5000)
+            .await
+            .expect("command suggestions");
+        let mut r = Reader::new(&body);
+        assert_eq!(r.read_varint().unwrap(), transaction_id);
+        let start = r.read_varint().unwrap();
+        let length = r.read_varint().unwrap();
+        let count = r.read_varint().unwrap();
+        let mut matches = Vec::new();
+        for _ in 0..count {
+            matches.push(r.read_string(256).unwrap());
+            let _tooltip = r.read_optional_nbt().unwrap();
+        }
+        (start, length, matches)
+    }
+}
+
+async fn chat_text(client: &mut Client, timeout_ms: u64) -> String {
+    let body = client
+        .wait_for(ids::play_clientbound::SYSTEM_CHAT, timeout_ms)
+        .await
+        .expect("system chat");
+    let mut r = Reader::new(&body);
+    let tag = r.read_nbt().unwrap();
+    format!("{:?}", tag)
+}
+
+fn add_entity_info(body: &[u8]) -> (i32, i32) {
+    let mut r = Reader::new(body);
+    let entity_id = r.read_varint().unwrap();
+    let _uuid = r.read_uuid().unwrap();
+    let entity_type = r.read_varint().unwrap();
+    (entity_id, entity_type)
+}
+
+fn entity_health(body: &[u8]) -> Option<(i32, f32)> {
+    let mut r = Reader::new(body);
+    let entity_id = r.read_varint().ok()?;
+    let mut health = None;
+    loop {
+        let index = r.read_u8().ok()?;
+        if index == 0xFF {
+            break;
+        }
+        match r.read_varint().ok()? {
+            0 => {
+                let _ = r.read_i8().ok()?;
+            }
+            1 => {
+                let _ = r.read_varint().ok()?;
+            }
+            3 => {
+                let value = r.read_f32().ok()?;
+                if index == 9 {
+                    health = Some(value);
+                }
+            }
+            4 => {
+                let _ = r.read_string(32767).ok()?;
+            }
+            7 => {
+                let count = r.read_varint().ok()?;
+                if count > 0 {
+                    let _item = r.read_varint().ok()?;
+                }
+            }
+            8 => {
+                let _ = r.read_bool().ok()?;
+            }
+            _ => return None,
+        }
+    }
+    health.map(|h| (entity_id, h))
+}
+
+fn entity_event_info(body: &[u8]) -> (i32, i8) {
+    let mut r = Reader::new(body);
+    (r.read_i32().unwrap(), r.read_i8().unwrap())
+}
+
+fn remove_entities_info(body: &[u8]) -> Vec<i32> {
+    let mut r = Reader::new(body);
+    let count = r.read_varint().unwrap();
+    (0..count).map(|_| r.read_varint().unwrap()).collect()
+}
+
+fn block_update_info(body: &[u8]) -> ((i32, i32, i32), i32) {
+    let mut r = Reader::new(body);
+    let pos = aether_protocol::packets::play::unpack_position(r.read_i64().unwrap());
+    let state = r.read_varint().unwrap();
+    (pos, state)
+}
+
+fn game_event_info(body: &[u8]) -> (u8, f32) {
+    let mut r = Reader::new(body);
+    (r.read_u8().unwrap(), r.read_f32().unwrap())
+}
+
+// ---------------------------------------------------------------------------
+// Chunk decoding
+// ---------------------------------------------------------------------------
+
+struct DecodedChunk {
+    cx: i32,
+    cz: i32,
+    sections: Vec<Vec<u16>>,
+    /// Per-section 4×4×4 biome cells (64 entries each).
+    biomes: Vec<Vec<u16>>,
+}
+
+fn decode_chunk(body: &[u8]) -> DecodedChunk {
+    let mut r = Reader::new(body);
+    let cx = r.read_i32().unwrap();
+    let cz = r.read_i32().unwrap();
+    let heightmaps = r.read_varint().unwrap();
+    assert_eq!(heightmaps, 3);
+    for _ in 0..heightmaps {
+        let _kind = r.read_varint().unwrap();
+        let len = r.read_varint().unwrap();
+        for _ in 0..len {
+            let _ = r.read_i64().unwrap();
+        }
+    }
+    let size = r.read_varint().unwrap() as usize;
+    let section_bytes = r.read_fixed(size).unwrap().to_vec();
+    let mut sr = Reader::new(&section_bytes);
+    let mut sections = Vec::new();
+    let mut biomes = Vec::new();
+    for _ in 0..24 {
+        let block_count = sr.read_i16().unwrap();
+        let fluid_count = sr.read_i16().unwrap();
+        let bits = sr.read_u8().unwrap();
+        let mut states = vec![0u16; 4096];
+        if bits == 0 {
+            let value = sr.read_varint().unwrap() as u16;
+            states.fill(value);
+        } else if bits <= 8 {
+            let palette_len = sr.read_varint().unwrap() as usize;
+            let mut palette = Vec::with_capacity(palette_len);
+            for _ in 0..palette_len {
+                palette.push(sr.read_varint().unwrap() as u16);
+            }
+            let per_long = 64 / bits as usize;
+            let long_count = 4096usize.div_ceil(per_long);
+            let mask = (1u64 << bits) - 1;
+            for l in 0..long_count {
+                let value = sr.read_i64().unwrap() as u64;
+                for j in 0..per_long {
+                    let idx = l * per_long + j;
+                    if idx < 4096 {
+                        let v = ((value >> (j * bits as usize)) & mask) as usize;
+                        states[idx] = palette[v];
+                    }
+                }
+            }
+        } else {
+            // Direct palette: global block state ids.
+            let per_long = 64 / bits as usize;
+            let long_count = 4096usize.div_ceil(per_long);
+            let mask = (1u64 << bits) - 1;
+            for l in 0..long_count {
+                let value = sr.read_i64().unwrap() as u64;
+                for j in 0..per_long {
+                    let idx = l * per_long + j;
+                    if idx < 4096 {
+                        states[idx] = ((value >> (j * bits as usize)) & mask) as u16;
+                    }
+                }
+            }
+        }
+        let non_air = states.iter().filter(|&&s| s != 0).count() as i16;
+        assert_eq!(block_count, non_air, "block count mismatch in section");
+        let fluids = states
+            .iter()
+            .filter(|&&s| matches!(aether_data::block_name(s as u32), Some("minecraft:water") | Some("minecraft:lava")))
+            .count() as i16;
+        assert_eq!(fluid_count, fluids, "fluid count mismatch in section");
+        // Biome container for 4×4×4 cells (64 entries).
+        let biome_bits = sr.read_u8().unwrap() as usize;
+        let mut biome_cells = vec![0u16; 64];
+        if biome_bits == 0 {
+            let biome = sr.read_varint().unwrap() as u16;
+            assert!(aether_data::biome_name(biome as i32).is_some(), "valid biome id {}", biome);
+            biome_cells.fill(biome);
+        } else {
+            let palette_len = sr.read_varint().unwrap() as usize;
+            let palette: Vec<u16> = (0..palette_len).map(|_| sr.read_varint().unwrap() as u16).collect();
+            for &id in &palette {
+                assert!(aether_data::biome_name(id as i32).is_some(), "valid biome id {}", id);
+            }
+            let per_long = 64 / biome_bits;
+            let long_count = 64usize.div_ceil(per_long);
+            let mask = (1u64 << biome_bits) - 1;
+            let mut longs = Vec::with_capacity(long_count);
+            for _ in 0..long_count {
+                longs.push(sr.read_i64().unwrap() as u64);
+            }
+            for i in 0..64 {
+                let idx = ((longs[i / per_long] >> ((i % per_long) * biome_bits)) & mask) as usize;
+                biome_cells[i] = palette.get(idx).copied().unwrap_or(0);
+            }
+        }
+        sections.push(states);
+        biomes.push(biome_cells);
+    }
+    assert!(sr.is_empty(), "trailing bytes in section data");
+    let block_entities = r.read_varint().unwrap();
+    assert_eq!(block_entities, 0);
+    DecodedChunk { cx, cz, sections, biomes }
+}
+
+impl DecodedChunk {
+    fn block(&self, x: i32, y: i32, z: i32) -> u16 {
+        let section = ((y + 64) >> 4) as usize;
+        let local_y = ((y + 64) & 15) as usize;
+        let idx = local_y * 256 + (z & 15) as usize * 16 + (x & 15) as usize;
+        self.sections[section][idx]
+    }
+}
+
+fn find_chunk(skipped: &[(i32, Vec<u8>)], cx: i32, cz: i32) -> Option<DecodedChunk> {
+    for (id, body) in skipped {
+        if *id == ids::play_clientbound::LEVEL_CHUNK_WITH_LIGHT {
+            let mut r = Reader::new(body);
+            let x = r.read_i32().unwrap();
+            let z = r.read_i32().unwrap();
+            if x == cx && z == cz {
+                return Some(decode_chunk(body));
+            }
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn status_ping_legacy_and_wrong_version() {
+    let dir = temp_dir("status");
+    let port = free_port();
+    let world = dir.join("world");
+    let config = write_config(&dir, port, &world, &[]);
+    let server = spawn_server(&dir, config);
+    assert!(wait_for_port(port).await, "server did not start: {}", log_tail(&server));
+
+    // Modern status ping.
+    let mut client = Client::connect(port).await;
+    let mut w = Writer::new();
+    w.write_varint(777);
+    w.write_string("localhost");
+    w.write_u16(port);
+    w.write_varint(1);
+    client.send(ids::handshake_serverbound::INTENTION, &w.into_inner()).await;
+    client.send(ids::status_serverbound::STATUS_REQUEST, &[]).await;
+    let body = client.wait_for(ids::status_clientbound::STATUS_RESPONSE, 5000).await.expect("status response");
+    let mut r = Reader::new(&body);
+    let json: serde_json::Value = serde_json::from_str(&r.read_string(32767).unwrap()).unwrap();
+    assert_eq!(json["version"]["name"], "26.3");
+    assert_eq!(json["version"]["protocol"], 777);
+    assert_eq!(json["players"]["max"], 10);
+    assert_eq!(json["players"]["online"], 0);
+    assert_eq!(json["description"]["text"], "Aether Test Server");
+    let mut w = Writer::new();
+    w.write_i64(123456789);
+    client.send(ids::status_serverbound::PING_REQUEST, &w.into_inner()).await;
+    let pong = client.wait_for(ids::status_clientbound::PONG_RESPONSE, 5000).await.expect("pong");
+    let mut r = Reader::new(&pong);
+    assert_eq!(r.read_i64().unwrap(), 123456789);
+
+    // Legacy 0xFE ping.
+    let mut raw = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    raw.write_all(&[0xFE, 0x01]).await.unwrap();
+    raw.flush().await.unwrap();
+    let mut buf = vec![0u8; 512];
+    let n = tokio::time::timeout(Duration::from_secs(5), raw.read(&mut buf)).await.unwrap().unwrap();
+    assert!(n > 3);
+    assert_eq!(buf[0], 0xFF);
+    let len = u16::from_be_bytes([buf[1], buf[2]]) as usize;
+    assert_eq!(len, n - 3);
+    let units: Vec<u16> = buf[3..n].chunks(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+    let text = String::from_utf16(&units).unwrap();
+    assert!(text.starts_with("\u{00a7}1\u{0000}777\u{0000}26.3\u{0000}Aether Test Server\u{0000}0\u{0000}10"), "legacy text: {:?}", text);
+
+    // Wrong protocol version: login is refused with a JSON disconnect.
+    let mut old = Client::connect(port).await;
+    let mut w = Writer::new();
+    w.write_varint(776);
+    w.write_string("localhost");
+    w.write_u16(port);
+    w.write_varint(2);
+    old.send(ids::handshake_serverbound::INTENTION, &w.into_inner()).await;
+    let mut w = Writer::new();
+    w.write_string("OldClient");
+    w.write_uuid(&aether_util::Uuid::NIL);
+    old.send(ids::login_serverbound::HELLO, &w.into_inner()).await;
+    let body = old.wait_for(ids::login_clientbound::LOGIN_DISCONNECT, 5000).await.expect("disconnect");
+    let mut r = Reader::new(&body);
+    let reason = r.read_string(1024).unwrap();
+    assert!(reason.contains("26.3"), "disconnect reason: {}", reason);
+
+    drop(server);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn full_session_play_chat_commands_blocks_and_persistence() {
+    let dir = temp_dir("session");
+    let port = free_port();
+    let world = dir.join("world");
+    let config = write_config(&dir, port, &world, &["Tester"]);
+    let mut server = spawn_server(&dir, config.clone());
+    assert!(wait_for_port(port).await, "server did not start: {}", log_tail(&server));
+
+    // ---- Join and verify the configuration replay and join sequence ----
+    let mut alice = Client::join(port, "Tester").await;
+    assert_eq!(alice.registries_seen.len(), 32, "registry count");
+    for (seen, blob) in alice.registries_seen.iter().zip(data::registries()) {
+        assert_eq!(seen.as_slice(), blob.payload, "registry payload for {}", blob.id);
+    }
+    assert_eq!(alice.tags_seen.as_deref(), Some(data::update_tags_payload()), "update_tags payload");
+
+    // Commands packet.
+    let commands = alice.took(ids::play_clientbound::COMMANDS).expect("commands packet");
+    let mut r = Reader::new(&commands);
+    let node_count = r.read_varint().unwrap();
+    assert!(node_count > 20);
+    // Play login packet: check dimension and flat flag.
+    let login = alice.took(ids::play_clientbound::LOGIN).expect("play login");
+    let mut r = Reader::new(&login);
+    assert_eq!(r.read_i32().unwrap(), 1); // entity id
+    assert!(!r.read_bool().unwrap()); // hardcore
+    let dims = r.read_varint().unwrap();
+    assert_eq!(dims, 3);
+    assert_eq!(r.read_identifier().unwrap(), "minecraft:overworld");
+    assert_eq!(r.read_identifier().unwrap(), "minecraft:the_end");
+    assert_eq!(r.read_identifier().unwrap(), "minecraft:the_nether");
+    assert_eq!(r.read_varint().unwrap(), 10); // max players
+    assert_eq!(r.read_varint().unwrap(), 2); // view distance
+    assert_eq!(r.read_varint().unwrap(), 2); // simulation distance
+    assert!(!r.read_bool().unwrap());
+    assert!(r.read_bool().unwrap());
+    assert!(!r.read_bool().unwrap());
+    assert_eq!(r.read_varint().unwrap(), 0); // dimension type
+    assert_eq!(r.read_identifier().unwrap(), "minecraft:overworld");
+    assert_eq!(r.read_i64().unwrap(), 12345); // hashed seed
+    assert_eq!(r.read_u8().unwrap(), 0); // game mode survival
+    assert_eq!(r.read_i8().unwrap(), 0); // previous game mode
+    assert!(!r.read_bool().unwrap());
+    assert!(r.read_bool().unwrap()); // is flat
+    assert!(!r.read_bool().unwrap()); // no death location
+    assert_eq!(r.read_varint().unwrap(), 0); // portal cooldown
+    let sea_level = r.read_varint().unwrap();
+    assert_eq!(sea_level, -63);
+    assert!(!r.read_bool().unwrap()); // online mode
+    assert!(!r.read_bool().unwrap()); // enforces secure chat
+    assert!(r.is_empty(), "play login trailing bytes: {}", r.remaining());
+
+    // Raw official payloads replayed in play.
+    let recipes = alice.took(ids::play_clientbound::UPDATE_RECIPES).expect("update recipes");
+    assert_eq!(recipes.as_slice(), data::update_recipes_payload());
+    let advancements = alice.took(ids::play_clientbound::UPDATE_ADVANCEMENTS).expect("update advancements");
+    let full = data::update_advancements_packet();
+    let (adv_id, adv_body) = split(full);
+    assert_eq!(adv_id, ids::play_clientbound::UPDATE_ADVANCEMENTS);
+    assert_eq!(advancements.as_slice(), adv_body);
+    assert!(alice.took(ids::play_clientbound::RECIPE_BOOK_SETTINGS).is_some());
+    assert!(alice.took(ids::play_clientbound::RECIPE_BOOK_ADD).is_some());
+    assert!(alice.took(ids::play_clientbound::SET_DEFAULT_SPAWN_POSITION).is_some());
+    assert!(alice.took(ids::play_clientbound::INITIALIZE_BORDER).is_some());
+    assert!(alice.took(ids::play_clientbound::SET_HEALTH).is_some());
+    assert!(alice.took(ids::play_clientbound::PLAYER_POSITION).is_some());
+
+    // Chunk batch: 25 chunks around (0,0), flat layout decodes.
+    assert!(alice.took(ids::play_clientbound::CHUNK_BATCH_START).is_some());
+    assert!(alice.took(ids::play_clientbound::CHUNK_BATCH_FINISHED).is_some());
+    let flat = find_chunk(&alice.skipped, 0, 0).expect("chunk (0,0)");
+    assert_eq!(flat.block(0, -64, 0), 88, "bedrock");
+    assert_eq!(flat.block(3, -61, 5), 9, "grass block");
+    assert_eq!(flat.block(3, -60, 5), 0, "air");
+    let chunk_count = alice.count_seen(ids::play_clientbound::LEVEL_CHUNK_WITH_LIGHT);
+    assert_eq!(chunk_count, 25, "chunks in initial view");
+
+    // ---- Commands and chat ----
+    alice.skipped.clear();
+    alice.command("seed").await;
+    let body = alice.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await.expect("seed response");
+    let mut r = Reader::new(&body);
+    let tag = r.read_nbt().unwrap();
+    let text = format!("{:?}", tag);
+    assert!(text.contains("Seed: [12345]"), "seed response: {}", text);
+    assert!(!r.read_bool().unwrap()); // overlay false
+
+    alice.command("help").await;
+    assert!(alice.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await.is_some());
+
+    alice.command("time set day").await;
+    let body = alice.wait_for(ids::play_clientbound::SET_TIME, 5000).await.expect("set time broadcast");
+    let mut r = Reader::new(&body);
+    let _age = r.read_i64().unwrap();
+    let clocks = r.read_varint().unwrap();
+    assert_eq!(clocks, 2);
+    let _clock0 = r.read_varint().unwrap();
+    let time0 = r.read_varlong().unwrap();
+    assert_eq!(time0, 1000);
+    // Confirmation chat follows the broadcast.
+    assert!(alice.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await.is_some());
+
+    // Move next to the target column, then give stone and place it at
+    // (0,-60,0) by clicking the grass block below.
+    alice.move_to(0.5, -60.0, 0.5).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    alice.skipped.clear();
+    alice.command("give stone 3").await;
+    let inv = alice.wait_for(ids::play_clientbound::CONTAINER_SET_CONTENT, 5000).await.expect("inventory sync");
+    let mut r = Reader::new(&inv);
+    assert_eq!(r.read_varint().unwrap(), 0);
+    let _state = r.read_varint().unwrap();
+    let slots = r.read_varint().unwrap();
+    assert_eq!(slots, 46);
+    let mut stone_count = 0;
+    for _ in 0..46 {
+        let count = r.read_varint().unwrap();
+        if count > 0 {
+            let item = r.read_varint().unwrap();
+            let _added = r.read_varint().unwrap();
+            let _removed = r.read_varint().unwrap();
+            if item == 1 {
+                stone_count += count;
+            }
+        }
+    }
+    assert_eq!(stone_count, 3, "gave 3 stone");
+    let _carried = r.read_varint().unwrap();
+
+    // Place stone at (0,-60,0): click block (0,-61,0), face 1 (+Y).
+    alice.use_item_on(0, -61, 0, 1, 7).await;
+    let ack = alice.wait_for(ids::play_clientbound::BLOCK_CHANGED_ACK, 5000).await.expect("ack");
+    let mut r = Reader::new(&ack);
+    assert_eq!(r.read_varint().unwrap(), 7);
+    let update = alice.wait_for(ids::play_clientbound::BLOCK_UPDATE, 5000).await.expect("block update");
+    let mut r = Reader::new(&update);
+    let pos = aether_protocol::packets::play::unpack_position(r.read_i64().unwrap());
+    assert_eq!(pos, (0, -60, 0));
+    assert_eq!(r.read_varint().unwrap(), 1, "stone state id");
+    // Survival consumes one stone: ContainerSetSlot for slot 36.
+    let slot = alice.wait_for(ids::play_clientbound::CONTAINER_SET_SLOT, 5000).await.expect("slot sync");
+    let mut r = Reader::new(&slot);
+    assert_eq!(r.read_varint().unwrap(), 0); // window
+    let _state = r.read_varint().unwrap();
+    assert_eq!(r.read_i16().unwrap(), 36);
+    assert_eq!(r.read_varint().unwrap(), 2); // count
+    assert_eq!(r.read_varint().unwrap(), 1); // stone item id
+
+    // Break the block (dig status 0) and check the ack and update.
+    alice.skipped.clear();
+    alice.dig(0, -60, 0, 0, 11).await;
+    let ack = alice.wait_for(ids::play_clientbound::BLOCK_CHANGED_ACK, 5000).await.expect("break ack");
+    let mut r = Reader::new(&ack);
+    assert_eq!(r.read_varint().unwrap(), 11);
+    let update = alice.wait_for(ids::play_clientbound::BLOCK_UPDATE, 5000).await.expect("break update");
+    let mut r = Reader::new(&update);
+    assert_eq!(aether_protocol::packets::play::unpack_position(r.read_i64().unwrap()), (0, -60, 0));
+    assert_eq!(r.read_varint().unwrap(), 0);
+
+    // Place another stone at (2,-60,2) for the persistence check.
+    alice.skipped.clear();
+    alice.use_item_on(2, -61, 2, 1, 13).await;
+    let update = alice.wait_for(ids::play_clientbound::BLOCK_UPDATE, 5000).await.expect("place for persistence");
+    let mut r = Reader::new(&update);
+    assert_eq!(aether_protocol::packets::play::unpack_position(r.read_i64().unwrap()), (2, -60, 2));
+    assert_eq!(r.read_varint().unwrap(), 1);
+
+    // Unknown command feedback.
+    alice.skipped.clear();
+    alice.command("doesnotexist").await;
+    let body = alice.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await.expect("unknown command feedback");
+    let mut r = Reader::new(&body);
+    let tag = r.read_nbt().unwrap();
+    assert!(format!("{:?}", tag).contains("Unknown command"));
+
+    // Move a few blocks; the server accepts the move without a teleport back.
+    alice.skipped.clear();
+    alice.move_to(3.5, -60.0, 3.5).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(alice.took(ids::play_clientbound::PLAYER_POSITION).is_none(), "server must not teleport back for a normal move");
+
+    // ---- Second player: visibility, chat, permissions ----
+    alice.skipped.clear();
+    let mut bob = Client::join(port, "Bob").await;
+    // Bob sees Alice as an entity and in the player list.
+    let bob_info = bob.took(ids::play_clientbound::PLAYER_INFO_UPDATE).expect("bob player info");
+    let mut r = Reader::new(&bob_info);
+    let _actions = r.read_u8().unwrap();
+    let entries = r.read_varint().unwrap();
+    assert_eq!(entries, 2, "alice and bob in tab list");
+    let add_entity = bob.took(ids::play_clientbound::ADD_ENTITY).expect("bob sees alice entity");
+    let mut r = Reader::new(&add_entity);
+    let _eid = r.read_varint().unwrap();
+    let _uuid = r.read_uuid().unwrap();
+    assert_eq!(r.read_varint().unwrap(), 159, "player entity type");
+    let bob_chunks = bob.count_seen(ids::play_clientbound::LEVEL_CHUNK_WITH_LIGHT);
+    assert_eq!(bob_chunks, 25);
+
+    // Alice receives Bob's add-entity bundle, player info and join message.
+    let add_bob = match alice.wait_for(ids::play_clientbound::ADD_ENTITY, 5000).await {
+        Some(b) => b,
+        None => panic!("alice sees bob entity; skipped ids: {:?}", alice.skipped.iter().map(|(id, _)| *id).collect::<Vec<_>>()),
+    };
+    let mut r = Reader::new(&add_bob);
+    let _eid = r.read_varint().unwrap();
+    let _uuid = r.read_uuid().unwrap();
+    assert_eq!(r.read_varint().unwrap(), 159);
+    let join_msg = alice.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await.expect("join message");
+    let mut r = Reader::new(&join_msg);
+    let tag = r.read_nbt().unwrap();
+    assert!(format!("{:?}", tag).contains("Bob joined the game"), "join message: {:?}", tag);
+
+    // Bob chats; both clients receive the formatted message.
+    alice.skipped.clear();
+    bob.skipped.clear();
+    bob.chat("hello world").await;
+    for (who, client) in [("alice", &mut alice), ("bob", &mut bob)] {
+        let body = client.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await.unwrap_or_else(|| panic!("{} did not receive chat", who));
+        let mut r = Reader::new(&body);
+        let tag = r.read_nbt().unwrap();
+        assert!(format!("{:?}", tag).contains("<Bob> hello world"), "{} chat: {:?}", who, tag);
+    }
+    // Bob says hi with /say (allowed for everyone).
+    alice.skipped.clear();
+    bob.command("say hi everyone").await;
+    let body = alice.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await.expect("say broadcast");
+    let mut r = Reader::new(&body);
+    let tag = r.read_nbt().unwrap();
+    assert!(format!("{:?}", tag).contains("[Server] hi everyone"));
+    let body = bob.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await.expect("say broadcast to bob");
+    let mut r = Reader::new(&body);
+    let tag = r.read_nbt().unwrap();
+    assert!(format!("{:?}", tag).contains("[Server] hi everyone"));
+
+    // Bob cannot stop the server.
+    bob.skipped.clear();
+    bob.command("stop").await;
+    let body = bob.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await.expect("permission denied");
+    let mut r = Reader::new(&body);
+    let tag = r.read_nbt().unwrap();
+    assert!(format!("{:?}", tag).contains("permission"));
+
+    // Tab completion suggestions for command names.
+    bob.skipped.clear();
+    let mut w = Writer::new();
+    w.write_varint(42); // transaction id
+    w.write_string("/ga");
+    bob.send(ids::play_serverbound::COMMAND_SUGGESTION, &w.into_inner()).await;
+    let body = bob.wait_for(ids::play_clientbound::COMMAND_SUGGESTIONS, 5000).await.expect("suggestions");
+    let mut r = Reader::new(&body);
+    assert_eq!(r.read_varint().unwrap(), 42);
+    assert_eq!(r.read_varint().unwrap(), 1); // start
+    assert_eq!(r.read_varint().unwrap(), 2); // length
+    assert_eq!(r.read_varint().unwrap(), 2); // matches count
+    let mut completion_names = Vec::new();
+    for _ in 0..2 {
+        completion_names.push(r.read_string(64).unwrap());
+        let _tooltip = r.read_optional_nbt().unwrap();
+    }
+    assert_eq!(completion_names, vec!["gamemode", "gamerule"]);
+
+    // Bob's gamemode change: op Alice sets Bob to creative.
+    bob.skipped.clear();
+    alice.skipped.clear();
+    alice.command("gamemode creative Bob").await;
+    let abilities = bob.wait_for(ids::play_clientbound::PLAYER_ABILITIES, 5000).await.expect("bob abilities");
+    let mut r = Reader::new(&abilities);
+    let flags = r.read_u8().unwrap();
+    assert_eq!(flags & 0x08, 0x08, "creative flag");
+    let _ = bob.wait_for(ids::play_clientbound::GAME_EVENT, 5000).await.expect("game event");
+
+    // ---- Stop the server as op: players receive Disconnect, world is saved ----
+    alice.skipped.clear();
+    alice.command("stop").await;
+    let disconnect = alice.wait_for(ids::play_clientbound::DISCONNECT, 8000).await.expect("disconnect on stop");
+    assert!(!disconnect.is_empty());
+    let status = server.stop_and_wait(Duration::from_secs(10)).expect("server exits after /stop");
+    assert!(status.success(), "server exit status: {:?}", status);
+
+    // World files saved.
+    assert!(world.join("level.dat").exists(), "level.dat");
+    assert!(world.join("dimensions/minecraft/overworld/region/r.0.0.mca").exists(), "region file");
+    let player_files: Vec<_> = std::fs::read_dir(world.join("players/data"))
+        .expect("players/data directory")
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().map(|x| x == "dat").unwrap_or(false))
+        .collect();
+    assert!(!player_files.is_empty(), "player data files saved");
+    // level.dat carries the advanced world time.
+    let root = aether_storage::read_gzip_nbt(&world.join("level.dat")).unwrap();
+    let level_time = aether_storage::level_data(&root).unwrap().get_i64("Time").unwrap();
+    assert!(level_time > 0, "world time saved");
+
+    // ---- Restart on the same world: block and inventory persisted ----
+    let port2 = free_port();
+    let config2 = write_config(&dir, port2, &world, &["Tester"]);
+    let mut server2 = spawn_server(&dir, config2);
+    assert!(wait_for_port(port2).await, "restarted server did not start: {}", log_tail(&server2));
+    let mut alice2 = Client::join(port2, "Tester").await;
+    let chunk = find_chunk(&alice2.skipped, 0, 0).expect("chunk (0,0) after restart");
+    assert_eq!(chunk.cx, 0);
+    assert_eq!(chunk.cz, 0);
+    assert_eq!(chunk.block(2, -60, 2), 1, "stone block persisted at (2,-60,2)");
+    assert_eq!(chunk.block(0, -60, 0), 0, "broken block stayed air");
+    assert_eq!(chunk.block(0, -64, 0), 88, "bedrock");
+    assert_eq!(chunk.block(0, -63, 0), 10, "dirt");
+    assert_eq!(chunk.block(0, -62, 0), 10, "dirt");
+    assert_eq!(chunk.block(0, -61, 0), 9, "grass block");
+    assert_eq!(chunk.block(7, 50, 7), 0, "air above surface");
+    // Heightmap: column (2,2) now has top y=-60 -> value = -60 + 64 + 1 = 5.
+    // The inventory persisted too: 1 stone left + 1 stone in slot 38? We gave 3,
+    // placed 2 (one was broken, one at (2,-60,2)): 1 stone remains in slot 36.
+    let inv = alice2.took(ids::play_clientbound::CONTAINER_SET_CONTENT).expect("inventory after restart");
+    let mut r = Reader::new(&inv);
+    assert_eq!(r.read_varint().unwrap(), 0);
+    let _state = r.read_varint().unwrap();
+    assert_eq!(r.read_varint().unwrap(), 46);
+    let mut stone_total = 0;
+    for _ in 0..46 {
+        let count = r.read_varint().unwrap();
+        if count > 0 {
+            let item = r.read_varint().unwrap();
+            let _added = r.read_varint().unwrap();
+            let _removed = r.read_varint().unwrap();
+            if item == 1 {
+                stone_total += count;
+            }
+        }
+    }
+    assert_eq!(stone_total, 1, "one stone left after two placements");
+
+    // Stop the second server via console? Use op /stop again.
+    alice2.command("stop").await;
+    let _ = alice2.wait_for(ids::play_clientbound::DISCONNECT, 8000).await;
+    let status = server2.stop_and_wait(Duration::from_secs(10)).expect("second server exits");
+    assert!(status.success());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn write_terrain_config(dir: &Path, port: u16, world_dir: &Path, ops: &[&str]) -> PathBuf {
+    let world = world_dir.to_string_lossy().replace('\\', "/");
+    let ops_list = ops.iter().map(|o| format!("\"{}\"", o)).collect::<Vec<_>>().join(", ");
+    let toml = format!(
+        "bind = \"127.0.0.1:{port}\"\n\
+         motd = \"Aether Terrain Test\"\n\
+         max_players = 10\n\
+         view_distance = 2\n\
+         simulation_distance = 2\n\
+         online_mode = false\n\
+         compression_threshold = 256\n\
+         world_dir = \"{world}\"\n\
+         level_name = \"terrain\"\n\
+         seed = 12345\n\
+         level_type = \"default\"\n\
+         difficulty = \"normal\"\n\
+         gamemode = \"survival\"\n\
+         ops = [{ops_list}]\n\
+         whitelist_enabled = false\n\
+         whitelist = []\n\
+         autosave_seconds = 0\n\
+         keepalive_timeout_seconds = 30\n\
+         spawn_passive_mobs = false\n"
+    );
+    let config_path = dir.join("aether-terrain.toml");
+    std::fs::write(&config_path, toml).unwrap();
+    config_path
+}
+
+#[tokio::test]
+async fn terrain_survival_items_death_commands_and_unload() {
+    let dir = temp_dir("aether-terrain");
+    let port = free_port();
+    let world = dir.join("world");
+    let config = write_terrain_config(&dir, port, &world, &["Tester"]);
+    let mut server = spawn_server(&dir, config);
+    assert!(wait_for_port(port).await, "server did not start: {}", log_tail(&server));
+
+    let mut alice = Client::join(port, "Tester").await;
+    let h = aether_world::terrain_height(12345, 0, 0);
+    assert!((12..=220).contains(&h), "terrain height {} out of range", h);
+    let chunk = find_chunk(&alice.skipped, 0, 0).expect("terrain chunk (0,0)");
+    assert_eq!(chunk.block(0, -64, 0), 88, "bedrock in terrain world");
+    assert_ne!(chunk.block(0, h, 0), 0, "terrain surface block at (0, 0)");
+    assert_eq!(chunk.block(0, (h + 50).min(300), 0), 0, "air well above terrain");
+    assert!(chunk.biomes.iter().flatten().all(|&b| aether_data::biome_name(b as i32).is_some()));
+    let mut spawn = None;
+    for (id, body) in &alice.skipped {
+        if *id == ids::play_clientbound::PLAYER_POSITION {
+            let mut r = Reader::new(body);
+            let _tid = r.read_varint().unwrap();
+            let x = r.read_f64().unwrap();
+            let y = r.read_f64().unwrap();
+            let z = r.read_f64().unwrap();
+            spawn = Some((x, y, z));
+            break;
+        }
+    }
+    let (spawn_x, spawn_y, spawn_z) = spawn.expect("player position after join");
+    assert!(spawn_y > 63.0, "spawn above sea level: {:?}", spawn_y);
+    let (spawn_bx, spawn_by, spawn_bz) = (spawn_x.floor() as i32, spawn_y.floor() as i32 - 1, spawn_z.floor() as i32);
+    let spawn_chunk = find_chunk(&alice.skipped, spawn_bx.div_euclid(16), spawn_bz.div_euclid(16)).expect("spawn chunk");
+    assert_eq!(spawn_chunk.block(spawn_bx, spawn_by, spawn_bz), 9, "grass block under spawn");
+
+    // /setblock and /fill in the terrain world (high above terrain and trees).
+    alice.skipped.clear();
+    alice.command("setblock 5 250 5 stone").await;
+    let upd = alice.wait_for(ids::play_clientbound::BLOCK_UPDATE, 5000).await.expect("setblock update");
+    let mut r = Reader::new(&upd);
+    assert_eq!(aether_protocol::packets::play::unpack_position(r.read_i64().unwrap()), (5, 250, 5));
+    assert_eq!(r.read_varint().unwrap(), 1);
+    alice.skipped.clear();
+    alice.command("fill 6 250 6 7 250 7 stone").await;
+    let mut filled = 0;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline && filled < 4 {
+        let Some((id, body)) = alice.next_raw(500).await else { continue };
+        if id == ids::play_clientbound::BLOCK_UPDATE {
+            filled += 1;
+        } else {
+            alice.skipped.push((id, body));
+        }
+    }
+    assert_eq!(filled, 4, "four blocks filled");
+
+    // Break the grass block under spawn: a dropped item entity spawns and is
+    // picked up into the inventory.
+    alice.skipped.clear();
+    alice.dig(spawn_bx, spawn_by, spawn_bz, 0, 21).await;
+    let _ = alice.wait_for(ids::play_clientbound::BLOCK_CHANGED_ACK, 5000).await.expect("break ack");
+    let add = alice.wait_for(ids::play_clientbound::ADD_ENTITY, 5000).await.expect("dropped item entity");
+    let mut r = Reader::new(&add);
+    let _eid = r.read_varint().unwrap();
+    let _uuid = r.read_uuid().unwrap();
+    assert_eq!(r.read_varint().unwrap(), aether_data::entity_type_id("minecraft:item").unwrap());
+    let mut picked = false;
+    let deadline = Instant::now() + Duration::from_secs(6);
+    while Instant::now() < deadline {
+        let Some((id, body)) = alice.next_raw(600).await else { continue };
+        if id == ids::play_clientbound::CONTAINER_SET_CONTENT {
+            let mut r = Reader::new(&body);
+            let _w = r.read_varint().unwrap();
+            let _s = r.read_varint().unwrap();
+            let n = r.read_varint().unwrap();
+            let mut total = 0;
+            for _ in 0..n {
+                let c = r.read_varint().unwrap();
+                if c > 0 {
+                    let _item = r.read_varint().unwrap();
+                    let _a = r.read_varint().unwrap();
+                    let _rm = r.read_varint().unwrap();
+                    total += c;
+                }
+            }
+            if total > 0 {
+                picked = true;
+                break;
+            }
+        } else {
+            alice.skipped.push((id, body));
+        }
+    }
+    assert!(picked, "dropped dirt picked up into inventory");
+
+    // /kill: death packet, then respawn through Client Command action 0.
+    alice.skipped.clear();
+    alice.command("kill").await;
+    let _ = alice.wait_for(ids::play_clientbound::PLAYER_COMBAT_KILL, 5000).await.expect("combat kill packet");
+    let mut w = Writer::new();
+    w.write_varint(0);
+    alice.send(ids::play_serverbound::CLIENT_COMMAND, &w.into_inner()).await;
+    let _ = alice.wait_for(ids::play_clientbound::RESPAWN, 5000).await.expect("respawn packet");
+    let pos = alice.wait_for(ids::play_clientbound::PLAYER_POSITION, 5000).await.expect("position after respawn");
+    let mut r = Reader::new(&pos);
+    let _tid = r.read_varint().unwrap();
+    let _x = r.read_f64().unwrap();
+    let y = r.read_f64().unwrap();
+    assert!(y > 63.0, "respawn above sea level: {}", y);
+
+    // Second player: private message and /kill <player>.
+    let mut bob = Client::join(port, "Bob").await;
+    alice.skipped.clear();
+    bob.skipped.clear();
+    alice.command("msg Bob hello there").await;
+    let body = bob.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await.expect("private message");
+    let mut r = Reader::new(&body);
+    let tag = r.read_nbt().unwrap();
+    assert!(format!("{:?}", tag).contains("from Tester: hello there"), "msg: {:?}", tag);
+    bob.skipped.clear();
+    alice.skipped.clear();
+    alice.command("kill Bob").await;
+    let _ = bob.wait_for(ids::play_clientbound::PLAYER_COMBAT_KILL, 5000).await.expect("bob killed");
+    assert!(bob.took(ids::play_clientbound::SET_HEALTH).is_some(), "bob received health 0 before the kill message");
+
+    // Walk far away: chunks outside the new view are unloaded.
+    let mut forgot = 0;
+    let mut ix = 4;
+    while ix <= 48 && forgot == 0 {
+        alice.move_to(ix as f64, (h + 1) as f64, 0.5).await;
+        let deadline = Instant::now() + Duration::from_millis(300);
+        while Instant::now() < deadline {
+            match alice.next_raw(50).await {
+                Some((id, body)) => {
+                    if id == ids::play_clientbound::FORGET_LEVEL_CHUNK {
+                        forgot += 1;
+                    } else {
+                        alice.skipped.push((id, body));
+                    }
+                }
+                None => {
+                    if forgot > 0 {
+                        break;
+                    }
+                }
+            }
+        }
+        ix += 4;
+    }
+    assert!(forgot > 0, "moving away must unload old chunks");
+
+    alice.skipped.clear();
+    alice.command("stop").await;
+    let _ = alice.wait_for(ids::play_clientbound::DISCONNECT, 8000).await;
+    let status = server.stop_and_wait(Duration::from_secs(10)).expect("terrain server exits");
+    assert!(status.success(), "server exit status: {:?}", status);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn write_gameplay_config(dir: &Path, port: u16, world_dir: &Path, ops: &[&str]) -> PathBuf {
+    let world = world_dir.to_string_lossy().replace('\\', "/");
+    let ops_list = ops.iter().map(|o| format!("\"{}\"", o)).collect::<Vec<_>>().join(", ");
+    let toml = format!(
+        "bind = \"127.0.0.1:{port}\"\n\
+         motd = \"Aether Gameplay Test\"\n\
+         max_players = 10\n\
+         view_distance = 2\n\
+         simulation_distance = 2\n\
+         online_mode = false\n\
+         compression_threshold = 256\n\
+         world_dir = \"{world}\"\n\
+         level_name = \"gameplay\"\n\
+         seed = 12345\n\
+         level_type = \"default\"\n\
+         difficulty = \"normal\"\n\
+         gamemode = \"survival\"\n\
+         ops = [{ops_list}]\n\
+         whitelist_enabled = false\n\
+         whitelist = []\n\
+         autosave_seconds = 0\n\
+         keepalive_timeout_seconds = 30\n\
+         spawn_passive_mobs = true\n"
+    );
+    let config_path = dir.join("aether-gameplay.toml");
+    std::fs::write(&config_path, toml).unwrap();
+    config_path
+}
+
+#[tokio::test]
+async fn mobs_water_weather_gamerules_and_argument_completion() {
+    let dir = temp_dir("aether-gameplay");
+    let port = free_port();
+    let world = dir.join("world");
+    let config = write_gameplay_config(&dir, port, &world, &["Tester"]);
+    let mut server = spawn_server(&dir, config.clone());
+    assert!(wait_for_port(port).await, "server did not start: {}", log_tail(&server));
+
+    let mut alice = Client::join(port, "Tester").await;
+
+    // ---- Natural passive mob spawning ----
+    let passive_ids: Vec<i32> = ["minecraft:cow", "minecraft:pig", "minecraft:sheep", "minecraft:chicken", "minecraft:rabbit"]
+        .iter()
+        .map(|name| data::entity_type_id(name).unwrap())
+        .collect();
+    let mut natural_mob: Option<(i32, i32)> = None;
+    let deadline = Instant::now() + Duration::from_secs(16);
+    while Instant::now() < deadline && natural_mob.is_none() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let Some((id, body)) = alice.next_raw(remaining.as_millis().min(1000) as u64).await else { continue };
+        if id == ids::play_clientbound::ADD_ENTITY {
+            let (eid, etype) = add_entity_info(&body);
+            if passive_ids.contains(&etype) {
+                natural_mob = Some((eid, etype));
+            }
+        }
+        alice.skipped.push((id, body));
+    }
+    let (natural_eid, natural_type) = natural_mob.unwrap_or_else(|| panic!("a passive mob should spawn naturally near the player; log: {}", log_tail(&server)));
+    assert!(natural_eid > 0 && passive_ids.contains(&natural_type));
+
+    // Stop natural spawning so the rest of the test is deterministic.
+    alice.skipped.clear();
+    alice.command("gamerule doMobSpawning false").await;
+    let text = chat_text(&mut alice, 5000).await;
+    assert!(text.contains("doMobSpawning is now set to: false"), "gamerule response: {}", text);
+
+    // ---- /summon and melee combat with a cow ----
+    alice.skipped.clear();
+    alice.command("summon cow ~ ~ ~1").await;
+    let mut cow: Option<i32> = None;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline && cow.is_none() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let Some((id, body)) = alice.next_raw(remaining.as_millis().min(500) as u64).await else { continue };
+        if id == ids::play_clientbound::ADD_ENTITY {
+            let (eid, etype) = add_entity_info(&body);
+            if etype == data::entity_type_id("minecraft:cow").unwrap() {
+                cow = Some(eid);
+                break;
+            }
+        }
+        alice.skipped.push((id, body));
+    }
+    let cow = cow.unwrap_or_else(|| panic!("summoned cow AddEntity packet; log: {}", log_tail(&server)));
+
+    alice.skipped.clear();
+    alice.attack(cow).await;
+    let mut hurt_health: Option<f32> = None;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline && hurt_health.is_none() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let Some((id, body)) = alice.next_raw(remaining.as_millis().min(400) as u64).await else { continue };
+        if id == ids::play_clientbound::SET_ENTITY_DATA {
+            if let Some((eid, health)) = entity_health(&body) {
+                // The spawn bundle also carries the initial 10.0 health; wait for the hit.
+                if eid == cow && health < 9.5 {
+                    hurt_health = Some(health);
+                    break;
+                }
+            }
+        }
+        alice.skipped.push((id, body));
+    }
+    let hurt_health = hurt_health.expect("cow health metadata after the first hit");
+    assert!((hurt_health - 6.0).abs() < 0.01, "cow health after first hit: {}", hurt_health);
+
+    alice.skipped.clear();
+    alice.attack(cow).await;
+    alice.attack(cow).await;
+    let (mut saw_death, mut saw_remove, mut saw_drop) = (false, false, false);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < deadline && !(saw_death && saw_remove && saw_drop) {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let Some((id, body)) = alice.next_raw(remaining.as_millis().min(400) as u64).await else { continue };
+        match id {
+            ids::play_clientbound::ENTITY_EVENT => {
+                let (eid, status) = entity_event_info(&body);
+                if eid == cow && status == 3 {
+                    saw_death = true;
+                }
+            }
+            ids::play_clientbound::REMOVE_ENTITIES => {
+                if remove_entities_info(&body).contains(&cow) {
+                    saw_remove = true;
+                }
+            }
+            ids::play_clientbound::ADD_ENTITY => {
+                let (_, etype) = add_entity_info(&body);
+                if etype == data::entity_type_id("minecraft:item").unwrap() {
+                    saw_drop = true;
+                }
+            }
+            _ => {}
+        }
+        alice.skipped.push((id, body));
+    }
+    assert!(saw_death && saw_remove && saw_drop, "cow death: event={} remove={} drops={}", saw_death, saw_remove, saw_drop);
+
+    // ---- Tab completion for arguments ----
+    alice.skipped.clear();
+    let (start, len, matches) = alice.suggest(101, "/gamemode ").await;
+    assert_eq!((start, len), (10, 0));
+    assert!(matches.contains(&"creative".to_string()) && matches.contains(&"survival".to_string()), "{:?}", matches);
+    let (start, len, matches) = alice.suggest(102, "/give st").await;
+    assert_eq!((start, len), (6, 2));
+    assert!(matches.contains(&"stone".to_string()), "{:?}", matches);
+    let (start, len, matches) = alice.suggest(103, "/gamerule keepInventory ").await;
+    assert_eq!((start, len), (24, 0));
+    assert_eq!(matches, vec!["false".to_string(), "true".to_string()]);
+    let (_, _, matches) = alice.suggest(104, "/summon co").await;
+    assert_eq!(matches, vec!["cow".to_string()]);
+    let (_, _, matches) = alice.suggest(105, "/kill @").await;
+    assert!(matches.contains(&"@p".to_string()) && matches.contains(&"@a".to_string()), "{:?}", matches);
+
+    // ---- Weather state, sync on join and timed clear ----
+    alice.skipped.clear();
+    alice.command("weather thunder 10").await;
+    let mut weather_events: Vec<(u8, f32)> = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline && weather_events.len() < 3 {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let Some((id, body)) = alice.next_raw(remaining.as_millis().min(400) as u64).await else { continue };
+        if id == ids::play_clientbound::GAME_EVENT {
+            weather_events.push(game_event_info(&body));
+        } else {
+            alice.skipped.push((id, body));
+        }
+    }
+    assert!(weather_events.iter().any(|(e, v)| *e == 2 && *v == 0.0), "rain start event: {:?}", weather_events);
+    assert!(weather_events.iter().any(|(e, v)| *e == 7 && (*v - 1.0).abs() < 0.01), "rain level event: {:?}", weather_events);
+    assert!(weather_events.iter().any(|(e, v)| *e == 8 && (*v - 1.0).abs() < 0.01), "thunder level event: {:?}", weather_events);
+
+    // Bob joins while it is thundering and receives the current weather state.
+    let mut bob = Client::join(port, "Bob").await;
+    let mut bob_rain = false;
+    let mut bob_thunder = false;
+    for (id, body) in &bob.skipped {
+        if *id == ids::play_clientbound::GAME_EVENT {
+            let (event, value) = game_event_info(body);
+            if event == 7 && (value - 1.0).abs() < 0.01 {
+                bob_rain = true;
+            }
+            if event == 8 && (value - 1.0).abs() < 0.01 {
+                bob_thunder = true;
+            }
+        }
+    }
+    assert!(bob_rain && bob_thunder, "Bob should receive the current thunder state at join: rain={} thunder={}", bob_rain, bob_thunder);
+
+    // A one-second rain ends with the clear events.
+    alice.skipped.clear();
+    alice.command("weather rain 1").await;
+    let (mut saw_rain, mut saw_clear) = (false, false);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline && !(saw_rain && saw_clear) {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let Some((id, body)) = alice.next_raw(remaining.as_millis().min(400) as u64).await else { continue };
+        if id == ids::play_clientbound::GAME_EVENT {
+            let (event, value) = game_event_info(&body);
+            if event == 7 && (value - 1.0).abs() < 0.01 {
+                saw_rain = true;
+            }
+            if event == 1 {
+                saw_clear = true;
+            }
+        } else {
+            alice.skipped.push((id, body));
+        }
+    }
+    assert!(saw_rain && saw_clear, "rain={} clear={}", saw_rain, saw_clear);
+
+    // ---- Gamerules and keepInventory on death/respawn ----
+    alice.skipped.clear();
+    alice.command("gamerule keepInventory true").await;
+    let text = chat_text(&mut alice, 5000).await;
+    assert!(text.contains("keepInventory is now set to: true"), "{}", text);
+    alice.skipped.clear();
+    alice.command("gamerule keepInventory").await;
+    let text = chat_text(&mut alice, 5000).await;
+    assert!(text.contains("keepInventory = true"), "{}", text);
+    alice.skipped.clear();
+    alice.command("gamerule").await;
+    let text = chat_text(&mut alice, 5000).await;
+    assert!(text.contains("doMobSpawning = false") && text.contains("keepInventory = true"), "{}", text);
+    alice.skipped.clear();
+    alice.command("gamerule pvp maybe").await;
+    let text = chat_text(&mut alice, 5000).await;
+    assert!(text.contains("true or false"), "{}", text);
+
+    alice.skipped.clear();
+    alice.command("give stone 5").await;
+    let _ = alice.wait_for(ids::play_clientbound::CONTAINER_SET_CONTENT, 5000).await.expect("inventory after give");
+    alice.skipped.clear();
+    alice.command("kill").await;
+    let _ = alice.wait_for(ids::play_clientbound::PLAYER_COMBAT_KILL, 5000).await.expect("kill packet");
+    let mut w = Writer::new();
+    w.write_varint(0);
+    alice.send(ids::play_serverbound::CLIENT_COMMAND, &w.into_inner()).await;
+    let _ = alice.wait_for(ids::play_clientbound::RESPAWN, 5000).await.expect("respawn packet");
+    let inv = alice.wait_for(ids::play_clientbound::CONTAINER_SET_CONTENT, 5000).await.expect("inventory after respawn");
+    let mut r = Reader::new(&inv);
+    let _window = r.read_varint().unwrap();
+    let _state = r.read_varint().unwrap();
+    let slots = r.read_varint().unwrap();
+    let mut stone_total = 0;
+    for _ in 0..slots {
+        let count = r.read_varint().unwrap();
+        if count > 0 {
+            let item = r.read_varint().unwrap();
+            let _added = r.read_varint().unwrap();
+            let _removed = r.read_varint().unwrap();
+            if item == 1 {
+                stone_total += count;
+            }
+        }
+    }
+    assert!(stone_total >= 5, "keepInventory should keep the 5 stone, got {}", stone_total);
+
+    // Selectors: /clear @s clears the executor's inventory.
+    alice.skipped.clear();
+    alice.command("clear @s").await;
+    let text = chat_text(&mut alice, 5000).await;
+    assert!(text.contains("Cleared the inventory of Tester"), "{}", text);
+
+    // ---- /tp <player> <x> <y> <z> with relative coordinates ----
+    bob.skipped.clear();
+    alice.skipped.clear();
+    alice.command("tp Bob 8 ~ 8").await;
+    let pos = bob.wait_for(ids::play_clientbound::PLAYER_POSITION, 5000).await.expect("bob teleported");
+    let mut r = Reader::new(&pos);
+    let _teleport_id = r.read_varint().unwrap();
+    let x = r.read_f64().unwrap();
+    let _y = r.read_f64().unwrap();
+    let z = r.read_f64().unwrap();
+    assert!((x - 8.0).abs() < 1e-6 && (z - 8.0).abs() < 1e-6, "tp coordinates: x={} z={}", x, z);
+    let text = chat_text(&mut alice, 5000).await;
+    assert!(text.contains("Teleported Bob"), "{}", text);
+
+    // ---- Access list persistence ----
+    alice.skipped.clear();
+    alice.command("whitelist add Friend").await;
+    let text = chat_text(&mut alice, 5000).await;
+    assert!(text.contains("Friend added to the whitelist"), "{}", text);
+    let access_text = std::fs::read_to_string(world.join("access.json")).expect("access.json written after whitelist change");
+    assert!(access_text.contains("friend") && access_text.contains("tester"), "access file: {}", access_text);
+    alice.skipped.clear();
+    alice.command("whitelist add Friend").await;
+    let text = chat_text(&mut alice, 5000).await;
+    assert!(text.contains("already on the whitelist"), "duplicate whitelist add: {}", text);
+
+    // ---- Gravity: sand falls to the ground ----
+    // Column (32, 32) is local (0, 0) of its chunk, so no tree leaves can reach it.
+    let (sand_x, sand_z) = (32, 32);
+    let ground = aether_world::terrain_height(12345, sand_x, sand_z);
+    let sand_state = data::block_default("minecraft:sand").unwrap() as i32;
+    alice.skipped.clear();
+    alice.command(&format!("setblock {} 100 {} sand", sand_x, sand_z)).await;
+    let (mut saw_sand_at_100, mut sand_landed) = (false, false);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !sand_landed {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let Some((id, body)) = alice.next_raw(remaining.as_millis().min(500) as u64).await else { continue };
+        if id == ids::play_clientbound::BLOCK_UPDATE {
+            let (pos, state) = block_update_info(&body);
+            if pos == (sand_x, 100, sand_z) && state == sand_state {
+                saw_sand_at_100 = true;
+            }
+            if pos == (sand_x, ground + 1, sand_z) && state == sand_state {
+                sand_landed = true;
+                break;
+            }
+        }
+        alice.skipped.push((id, body));
+    }
+    assert!(saw_sand_at_100, "setblock sand at y=100 should broadcast");
+    assert!(sand_landed, "sand should fall to the ground at y={}", ground + 1);
+
+    // ---- Gravity blocks sink through water instead of resting on it ----
+    let (sink_x, sink_z) = (16, 16);
+    let sink_ground = aether_world::terrain_height(12345, sink_x, sink_z);
+    alice.skipped.clear();
+    alice.command(&format!("setblock {} 110 {} water", sink_x, sink_z)).await;
+    alice.command(&format!("setblock {} 111 {} sand", sink_x, sink_z)).await;
+    let mut sank = false;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !sank {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let Some((id, body)) = alice.next_raw(remaining.as_millis().min(500) as u64).await else { continue };
+        if id == ids::play_clientbound::BLOCK_UPDATE {
+            let (pos, state) = block_update_info(&body);
+            if pos == (sink_x, sink_ground + 1, sink_z) && state == sand_state {
+                sank = true;
+                break;
+            }
+        }
+        alice.skipped.push((id, body));
+    }
+    assert!(sank, "sand should sink through water to y={}", sink_ground + 1);
+
+    // ---- Water: source spreads sideways and falls straight down ----
+    let water_source = data::block_default("minecraft:water").unwrap() as i32;
+    let water_level_1 = data::block_state("minecraft:water", &[("level", "1")]).unwrap() as i32;
+    let water_falling = data::block_state("minecraft:water", &[("level", "8")]).unwrap() as i32;
+    alice.skipped.clear();
+    alice.command("setblock 10 130 10 water").await;
+    let (mut saw_source, mut saw_side, mut saw_fall) = (false, false, false);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < deadline && !(saw_source && saw_side && saw_fall) {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let Some((id, body)) = alice.next_raw(remaining.as_millis().min(300) as u64).await else { continue };
+        if id == ids::play_clientbound::BLOCK_UPDATE {
+            let (pos, state) = block_update_info(&body);
+            if pos == (10, 130, 10) && state == water_source {
+                saw_source = true;
+            }
+            if pos == (11, 130, 10) && state == water_level_1 {
+                saw_side = true;
+            }
+            if pos == (10, 129, 10) && state == water_falling {
+                saw_fall = true;
+            }
+        }
+        alice.skipped.push((id, body));
+    }
+    assert!(saw_source && saw_side && saw_fall, "water source={} side={} falling={}", saw_source, saw_side, saw_fall);
+
+    // Rain with a duration survives a restart together with its remaining timer.
+    alice.skipped.clear();
+    alice.command("weather rain 120").await;
+    let text = chat_text(&mut alice, 5000).await;
+    assert!(text.contains("Set the weather to rain for 120 seconds"), "weather response: {}", text);
+
+    // ---- Stop and check persisted level data ----
+    alice.skipped.clear();
+    alice.command("stop").await;
+    let _ = alice.wait_for(ids::play_clientbound::DISCONNECT, 8000).await.expect("disconnect on stop");
+    let status = server.stop_and_wait(Duration::from_secs(10)).expect("gameplay server exits");
+    assert!(status.success(), "server exit status: {:?}", status);
+    let root = aether_storage::read_gzip_nbt(&world.join("level.dat")).unwrap();
+    let level = aether_storage::level_data(&root).unwrap();
+    let rules = level.get_compound("GameRules").expect("GameRules saved in level.dat");
+    assert_eq!(rules.get_str("keepInventory"), Some("true"));
+    assert_eq!(rules.get_str("doMobSpawning"), Some("false"));
+    assert_eq!(level.get_i32("DataVersion"), Some(5023));
+    assert_eq!(level.get_bool("raining"), Some(true));
+    assert_eq!(level.get_bool("thundering"), Some(false));
+    let saved_timer = level.get_i64("weather_timer").expect("weather timer saved in level.dat");
+    assert!(saved_timer > 2000 && saved_timer <= 2400, "saved weather timer: {}", saved_timer);
+
+    // ---- Restart: rain state and remaining timer are loaded from level.dat ----
+    let mut server = spawn_server(&dir, config);
+    assert!(wait_for_port(port).await, "server did not restart: {}", log_tail(&server));
+    let mut alice = Client::join(port, "Tester").await;
+    let (mut saw_rain_start, mut saw_rain_level) = (false, false);
+    for (id, body) in &alice.skipped {
+        if *id == ids::play_clientbound::GAME_EVENT {
+            let (event, value) = game_event_info(body);
+            if event == 2 {
+                saw_rain_start = true;
+            }
+            if event == 7 && (value - 1.0).abs() < 0.01 {
+                saw_rain_level = true;
+            }
+        }
+    }
+    assert!(saw_rain_start && saw_rain_level, "rain state synced at join after restart: start={} level={}", saw_rain_start, saw_rain_level);
+    alice.skipped.clear();
+    alice.command("stop").await;
+    let _ = alice.wait_for(ids::play_clientbound::DISCONNECT, 8000).await.expect("disconnect on second stop");
+    let status = server.stop_and_wait(Duration::from_secs(10)).expect("gameplay server exits again");
+    assert!(status.success(), "second server exit status: {:?}", status);
+    let root = aether_storage::read_gzip_nbt(&world.join("level.dat")).unwrap();
+    let level = aether_storage::level_data(&root).unwrap();
+    let after_timer = level.get_i64("weather_timer").expect("weather timer saved after restart");
+    assert!(
+        after_timer > 0 && after_timer < saved_timer,
+        "weather timer should keep counting down after restart: before={} after={}",
+        saved_timer,
+        after_timer
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

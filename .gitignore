@@ -1,53 +1,62 @@
-# Ignore la configuration interne de Freebuff Desktop
-.freebuff/
-
-# Sorties de compilation (build)
-build/
-Build/
-dist/
-out/
+# --- Sorties de compilation (Rust / Cargo) ---
 target/
-bin/
-obj/
-node_modules/
+**/target/
+**/*.rs.bk
+*.pdb
+Cargo.lock.orig
+*.profraw
+*.profdata
+/coverage/
+
+# --- Builds et fichiers générés ---
+/build/
+/dist/
+/out/
 *.o
 *.obj
-*.a
-*.lib
-*.so
-*.dll
-*.dylib
-*.class
-*.jar
-*.war
 *.exe
-*.pyc
-*.pyo
-*.pyd
-*.egg-info/
-__pycache__/
-*.tsbuildinfo
+*.dll
+*.so
+*.dylib
+*.rlib
+*.rmeta
 
-# Caches et résultats de tests
+# --- Fichiers produits par les tests ---
+/tests/tmp/
+/tmp/
+*.snap.new
+*.actual
+*.received
+*.expected
+**/test-results/
+**/test-output/
+**/junit*.xml
+**/failed-screenshot*.png
+
+# --- Caches ---
 .cache/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.tox/
-.nox/
-coverage/
-htmlcov/
-.coverage
-.coverage.*
-coverage.xml
-lcov.info
-*.log
-*_test.go
+**/.cache/
 .gradle/
-CMakeFiles/
-cmake-build-*/
-.vs/
-.vscode/
+.npm/
+__pycache__/
+*.pyc
+.rustc_info.json
+/sccache/
+**/CACHEDIR.TAG
+
+# --- Runtime / données locales ---
+/world/
+/run/
+/aether.toml
+/logs/
+*.log
+
+# --- Configuration Freebuff ---
+.freebuff/
+
+# --- OS / éditeurs ---
+.DS_Store
+Thumbs.db
+*.swp
 .idea/
-TestResults/
-*.lnk
+.vscode/

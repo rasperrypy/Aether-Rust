@@ -1,0 +1,51 @@
+# Aether Server example configuration (Minecraft Java Edition 26.3, protocol 777)
+# Copy to aether.toml and edit. Unknown keys are rejected.
+
+# Listen address. Keep loopback unless you really want to expose the server.
+bind = "127.0.0.1:25565"
+
+# Server list MOTD and capacity.
+motd = "Aether Server 26.3"
+max_players = 20
+
+# Chunk view radius (2..8) and simulation distance (2..view_distance).
+view_distance = 4
+simulation_distance = 4
+
+# Offline mode is used for local testing. Set true only if you can reach the
+# Mojang session server; online mode requires a real Mojang account to log in.
+online_mode = false
+
+# Compression threshold in bytes; -1 disables compression.
+compression_threshold = 256
+
+# World directory (created on first start) and level name written to level.dat.
+world_dir = "world"
+level_name = "aether"
+seed = 0
+# World generator: default (hills, water, trees) | flat (superflat, y=-64..-61)
+level_type = "default"
+
+# Defaults: peaceful | easy | normal | hard
+difficulty = "easy"
+# survival | creative | adventure | spectator
+gamemode = "survival"
+
+# Operator names allowed to run management commands (/stop, /give, /op, ...).
+ops = []
+
+# Optional whitelist.
+whitelist_enabled = false
+whitelist = []
+
+# Automatic world save interval in seconds (0 disables autosave).
+autosave_seconds = 300
+
+# Kick a player that does not answer keep-alive pings for this many seconds.
+# Pings are sent every 15 seconds; values below 5 seconds are clamped to the
+# enforced minimum of 1 second.
+keepalive_timeout_seconds = 30
+
+# Spawn passive animals (cow, pig, sheep, chicken, rabbit) near players.
+# The in-game gamerule doMobSpawning can also switch this off at runtime.
+spawn_passive_mobs = true

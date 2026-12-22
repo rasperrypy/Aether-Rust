@@ -1,0 +1,12 @@
+[package]
+name = "aether-network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aether-compression.workspace = true
+aether-crypto.workspace = true
+bytes.workspace = true
+thiserror.workspace = true
+tokio = { version = "1", features = ["net", "io-util", "time"] }

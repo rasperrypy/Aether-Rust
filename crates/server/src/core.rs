@@ -1,0 +1,3377 @@
+//! Authoritative game core: players, tick loop, play packets, commands, chat,
+//! block changes and world saving.
+
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use aether_config::{difficulty_id, difficulty_name, gamemode_id, gamemode_name, Config};
+use aether_data as data;
+use aether_metrics::Metrics;
+use aether_nbt::{Compound, Tag};
+use aether_protocol::buf::Reader;
+use aether_protocol::ids;
+use aether_protocol::packets::play::{
+    self, Clientbound, MetadataEntry, MetadataValue, PlayLogin, PlayerInfoEntry, WorldClock,
+};
+use aether_protocol::packets::{GameProfileProperty, ItemStack};
+use aether_storage as storage;
+use aether_tick::TickTimer;
+use aether_util::Uuid;
+use aether_world::{World, MAX_Y, MIN_Y};
+use tokio::sync::{mpsc, watch};
+use tracing::{debug, info, warn};
+
+use crate::commands;
+use crate::mobs::{self, MobKind};
+use crate::{CoreEvent, JoinRequest, Shared};
+
+struct Player {
+    entity_id: i32,
+    uuid: Uuid,
+    name: String,
+    properties: Vec<GameProfileProperty>,
+    tx: mpsc::Sender<Vec<u8>>,
+    x: f64,
+    y: f64,
+    z: f64,
+    yaw: f32,
+    pitch: f32,
+    on_ground: bool,
+    gamemode: u8,
+    flying: bool,
+    inventory: Vec<ItemStack>,
+    held: i16,
+    health: f32,
+    food: i32,
+    saturation: f32,
+    exp_bar: f32,
+    exp_level: i32,
+    exp_total: i32,
+    teleport_id: i32,
+    pending_keepalive: Option<(i64, Instant)>,
+    sent_chunks: HashSet<(i32, i32)>,
+    /// Passive mob entity ids currently spawned on this client.
+    known_mobs: HashSet<i32>,
+    center: (i32, i32),
+    latency: i32,
+    fall_distance: f32,
+    dead: bool,
+}
+
+/// A dropped item lying in the world (simple physics, pickup and despawn).
+struct ItemEntity {
+    item: ItemStack,
+    x: f64,
+    y: f64,
+    z: f64,
+    vx: f64,
+    vy: f64,
+    vz: f64,
+    age: i32,
+    pickup_delay: i32,
+}
+
+/// A passive animal with simple wandering AI and health.
+struct Mob {
+    entity_id: i32,
+    kind: &'static MobKind,
+    uuid: Uuid,
+    x: f64,
+    y: f64,
+    z: f64,
+    yaw: f32,
+    target_yaw: f32,
+    health: f32,
+    walking: bool,
+    ai_timer: i32,
+}
+
+/// The game core.
+pub struct Core {
+    shared: Arc<Shared>,
+    config: Config,
+    world: World,
+    world_dir: PathBuf,
+    region_dir: PathBuf,
+    legacy_dir: PathBuf,
+    level_path: PathBuf,
+    players: HashMap<u64, Player>,
+    next_entity_id: i32,
+    next_teleport_id: i32,
+    container_state: i32,
+    metrics: Metrics,
+    difficulty: u8,
+    commands_payload: Vec<u8>,
+    kick_queue: Vec<(u64, String)>,
+    tick_count: u64,
+    last_keepalive: Instant,
+    last_autosave: Instant,
+    last_metrics_log: Instant,
+    shutdown_now: bool,
+    /// World spawn point used for new players, respawns and level.dat.
+    spawn: (i32, i32, i32),
+    entities: HashMap<i32, ItemEntity>,
+    mobs: HashMap<i32, Mob>,
+    /// Boolean game rules, persisted in level.dat.
+    game_rules: HashMap<String, bool>,
+    /// 0 = clear, 1 = rain, 2 = thunder.
+    weather: u8,
+    /// Ticks until the current rain/thunder ends (0 = no timer).
+    weather_timer: u64,
+    mob_spawn_timer: u64,
+    /// Delayed block checks for gravity, water flow and plant support,
+    /// ordered by due tick.
+    delayed_blocks: BinaryHeap<Reverse<(u64, i32, i32, i32)>>,
+    delayed_set: HashSet<(i32, i32, i32)>,
+}
+
+impl Core {
+    pub fn new(
+        shared: Arc<Shared>,
+        config: Config,
+        world: World,
+        world_dir: PathBuf,
+        region_dir: PathBuf,
+        legacy_dir: PathBuf,
+        level_path: PathBuf,
+        spawn: (i32, i32, i32),
+    ) -> Core {
+        let difficulty = config.difficulty_id();
+        let now = Instant::now();
+        let mut game_rules: HashMap<String, bool> = commands::GAME_RULES
+            .iter()
+            .map(|name| (name.to_string(), *name != "keepInventory"))
+            .collect();
+        let mut weather = 0u8;
+        let mut weather_timer = 0u64;
+        if let Ok(root) = storage::read_gzip_nbt(&level_path) {
+            if let Some(data) = storage::level_data(&root) {
+                if let Some(rules) = data.get_compound("GameRules") {
+                    for (name, value) in rules.iter() {
+                        if let (Some(slot), Some(text)) = (game_rules.get_mut(name), value.as_str()) {
+                            *slot = text.eq_ignore_ascii_case("true");
+                        }
+                    }
+                }
+                if data.get_bool("raining").unwrap_or(false) {
+                    weather = if data.get_bool("thundering").unwrap_or(false) { 2 } else { 1 };
+                    weather_timer = data.get_i64("weather_timer").unwrap_or(0).max(0) as u64;
+                }
+            }
+        }
+        Core {
+            shared,
+            config,
+            world,
+            world_dir,
+            region_dir,
+            legacy_dir,
+            level_path,
+            players: HashMap::new(),
+            next_entity_id: 1,
+            next_teleport_id: 0,
+            container_state: 1,
+            metrics: Metrics::new(),
+            difficulty,
+            commands_payload: commands::commands_payload(),
+            kick_queue: Vec::new(),
+            tick_count: 0,
+            last_keepalive: now,
+            last_autosave: now,
+            last_metrics_log: now,
+            shutdown_now: false,
+            spawn,
+            entities: HashMap::new(),
+            mobs: HashMap::new(),
+            game_rules,
+            weather,
+            weather_timer,
+            mob_spawn_timer: 0,
+            delayed_blocks: BinaryHeap::new(),
+            delayed_set: HashSet::new(),
+        }
+    }
+
+    /// Main loop: handles events, ticks at 20 TPS and stops on shutdown.
+    pub async fn run(mut self, mut events: mpsc::UnboundedReceiver<CoreEvent>, mut shutdown_rx: watch::Receiver<bool>) {
+        let mut timer = TickTimer::new(20.0);
+        loop {
+            tokio::select! {
+                biased;
+                changed = shutdown_rx.changed() => {
+                    if changed.is_err() || *shutdown_rx.borrow() {
+                        break;
+                    }
+                }
+                event = events.recv() => {
+                    match event {
+                        Some(ev) => self.handle_event(ev),
+                        None => break,
+                    }
+                }
+                _ = timer.wait() => {
+                    let started = Instant::now();
+                    self.tick();
+                    self.metrics.record_tick(started.elapsed().as_secs_f64() * 1000.0);
+                }
+            }
+            self.process_kicks();
+            if self.shutdown_now {
+                break;
+            }
+        }
+        self.finish_shutdown();
+    }
+
+    fn handle_event(&mut self, event: CoreEvent) {
+        match event {
+            CoreEvent::Join(req) => self.handle_join(req),
+            CoreEvent::Packet { conn, data } => self.handle_packet(conn, data),
+            CoreEvent::ReaderClosed { conn } => self.remove_player(conn, "disconnected", true),
+            CoreEvent::WriterFailed { conn } => self.remove_player(conn, "connection error", true),
+            CoreEvent::Console(line) => self.handle_console(&line),
+        }
+    }
+
+    fn handle_console(&mut self, line: &str) {
+        let line = line.trim();
+        if line.is_empty() {
+            return;
+        }
+        let mut parts = line.split_whitespace();
+        let cmd = parts.next().unwrap_or("").to_ascii_lowercase();
+        match cmd.as_str() {
+            "stop" | "end" => {
+                info!("stop requested from console");
+                self.request_shutdown();
+            }
+            "save" => {
+                let saved = self.save_world();
+                info!("console save: {} dirty chunks saved", saved);
+            }
+            "list" => {
+                let names: Vec<String> = self.players.values().map(|p| p.name.clone()).collect();
+                info!("online players ({}): {}", names.len(), names.join(", "));
+            }
+            "metrics" => {
+                let s = self.metrics.snapshot();
+                info!("metrics: {:?}", s);
+            }
+            "say" => {
+                let rest = line[cmd.len()..].trim();
+                if !rest.is_empty() {
+                    let pkt = Clientbound::SystemChat {
+                        content: Tag::String(format!("[Server] {}", rest)),
+                        overlay: false,
+                    };
+                    self.broadcast_packet(&pkt);
+                }
+            }
+            other => info!("console: unknown command '{}'", other),
+        }
+    }
+
+    fn request_shutdown(&mut self) {
+        self.shutdown_now = true;
+        let _ = self.shared.shutdown.send(true);
+    }
+
+    // -----------------------------------------------------------------------
+    // Outbound helpers
+    // -----------------------------------------------------------------------
+
+    fn send_to(&mut self, conn: u64, bytes: Vec<u8>) {
+        let result = match self.players.get(&conn) {
+            Some(player) => Some(player.tx.try_send(bytes)),
+            None => None,
+        };
+        match result {
+            Some(Ok(())) => {
+                self.metrics.packets_out += 1;
+            }
+            Some(Err(mpsc::error::TrySendError::Full(_))) => {
+                self.kick_queue.push((conn, "Connection is too slow".into()));
+            }
+            Some(Err(mpsc::error::TrySendError::Closed(_))) => {
+                self.kick_queue.push((conn, "Connection lost".into()));
+            }
+            None => {}
+        }
+    }
+
+    fn queue_packet(&mut self, conn: u64, packet: &Clientbound) {
+        let bytes = packet.encode();
+        self.send_to(conn, bytes);
+    }
+
+    fn broadcast_packet(&mut self, packet: &Clientbound) {
+        let bytes = packet.encode();
+        let conns: Vec<u64> = self.players.keys().copied().collect();
+        for conn in conns {
+            self.send_to(conn, bytes.clone());
+        }
+    }
+
+    fn send_system(&mut self, conn: u64, message: &str) {
+        self.queue_packet(
+            conn,
+            &Clientbound::SystemChat { content: Tag::String(message.to_string()), overlay: false },
+        );
+    }
+
+    fn broadcast_system(&mut self, message: &str) {
+        self.broadcast_packet(&Clientbound::SystemChat {
+            content: Tag::String(message.to_string()),
+            overlay: false,
+        });
+    }
+
+    fn broadcast_colored(&mut self, message: &str, color: &str) {
+        self.broadcast_packet(&Clientbound::SystemChat {
+            content: Tag::text_component(message, Some(color)),
+            overlay: false,
+        });
+    }
+
+    fn process_kicks(&mut self) {
+        while !self.kick_queue.is_empty() {
+            let queue = std::mem::take(&mut self.kick_queue);
+            for (conn, reason) in queue {
+                if let Some(player) = self.players.get(&conn) {
+                    let packet = Clientbound::Disconnect { reason: Tag::String(reason.clone()) }.encode();
+                    let _ = player.tx.try_send(packet);
+                }
+                self.remove_player(conn, &reason, true);
+            }
+        }
+    }
+
+    fn finish_shutdown(&mut self) {
+        let disconnect = Clientbound::Disconnect { reason: Tag::String("Server closed".into()) }.encode();
+        let conns: Vec<u64> = self.players.keys().copied().collect();
+        for conn in &conns {
+            if let Some(player) = self.players.get(conn) {
+                let _ = player.tx.try_send(disconnect.clone());
+            }
+        }
+        let saved = self.save_world();
+        for conn in conns {
+            self.remove_player(conn, "server stop", false);
+        }
+        let s = self.metrics.snapshot();
+        info!(
+            "final metrics: ticks={} tps={:.2} mspt_avg={:.2} mspt_p95={:.2} logins={} disconnects={} packets_in={} packets_out={} chunks_sent={} block_changes={} chat_messages={} commands={} saves={} (last save: {} chunks)",
+            s.total_ticks, s.tps, s.mspt_avg, s.mspt_p95, s.logins_total, s.disconnects_total,
+            s.packets_in, s.packets_out, s.chunks_sent, s.block_changes, s.chat_messages,
+            s.commands_executed, s.saves, saved
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Join / leave
+    // -----------------------------------------------------------------------
+
+    fn player_attributes(&self) -> Vec<(i32, f64)> {
+        let ids = &self.world.ids;
+        vec![
+            (ids.attr_max_health, 20.0),
+            (ids.attr_block_interaction_range, 4.5),
+            (ids.attr_movement_speed, 0.1),
+            (ids.attr_entity_interaction_range, 3.0),
+        ]
+    }
+
+    fn abilities_flags(gamemode: u8, flying: bool) -> u8 {
+        let mut flags = 0u8;
+        if gamemode == 1 || gamemode == 3 {
+            flags |= 0x01 | 0x04; // invulnerable + may fly
+        }
+        if gamemode == 1 {
+            flags |= 0x08; // creative (instabuild)
+        }
+        if flying {
+            flags |= 0x02;
+        }
+        flags
+    }
+
+    /// True when the named boolean game rule is enabled (unknown rules default
+    /// to true).
+    fn rule(&self, name: &str) -> bool {
+        self.game_rules.get(name).copied().unwrap_or(true)
+    }
+
+    /// Weather packets that synchronise a joining client with the current state.
+    fn weather_packets(&self) -> Vec<Clientbound> {
+        let mut packets = Vec::new();
+        if self.weather != 0 {
+            packets.push(Clientbound::GameEvent { event: 2, value: 0.0 });
+        }
+        packets.push(Clientbound::GameEvent { event: 7, value: if self.weather >= 1 { 1.0 } else { 0.0 } });
+        packets.push(Clientbound::GameEvent { event: 8, value: if self.weather == 2 { 1.0 } else { 0.0 } });
+        packets
+    }
+
+    /// Sets the weather state and broadcasts the change to every player.
+    fn set_weather(&mut self, state: u8, ticks: u64) {
+        self.weather = state;
+        self.weather_timer = if state == 0 { 0 } else { ticks };
+        let packets = match state {
+            0 => vec![
+                Clientbound::GameEvent { event: 1, value: 0.0 },
+                Clientbound::GameEvent { event: 7, value: 0.0 },
+                Clientbound::GameEvent { event: 8, value: 0.0 },
+            ],
+            1 => vec![
+                Clientbound::GameEvent { event: 2, value: 0.0 },
+                Clientbound::GameEvent { event: 7, value: 1.0 },
+                Clientbound::GameEvent { event: 8, value: 0.0 },
+            ],
+            _ => vec![
+                Clientbound::GameEvent { event: 2, value: 0.0 },
+                Clientbound::GameEvent { event: 7, value: 1.0 },
+                Clientbound::GameEvent { event: 8, value: 1.0 },
+            ],
+        };
+        for packet in packets {
+            self.broadcast_packet(&packet);
+        }
+    }
+
+    /// Writes the runtime access lists to `<world>/access.json`.
+    fn persist_access(&self) {
+        let result = {
+            let access = self.shared.access();
+            access.save(&self.world_dir)
+        };
+        if let Err(e) = result {
+            warn!("saving access lists failed: {}", e);
+        }
+    }
+
+    fn time_packet(&self) -> Clientbound {
+        let age = self.world.time;
+        let day_time = age.rem_euclid(24000);
+        Clientbound::SetTime {
+            world_age: age,
+            clocks: vec![
+                WorldClock { id: 0, time: day_time, fraction: 0.0, rate: 1.0 },
+                WorldClock { id: 1, time: day_time, fraction: 0.0, rate: 1.0 },
+            ],
+        }
+    }
+
+    fn handle_join(&mut self, req: JoinRequest) {
+        self.metrics.connections_total += 1;
+        let JoinRequest { conn, profile, outbound, reply } = req;
+        if self.players.values().any(|p| p.uuid == profile.uuid || p.name.eq_ignore_ascii_case(&profile.name)) {
+            let _ = reply.send(Err(Tag::String("You are already connected to this server.".into())));
+            return;
+        }
+        let entity_id = self.next_entity_id;
+        self.next_entity_id = if self.next_entity_id == i32::MAX { 1 } else { self.next_entity_id + 1 };
+        let mut player = Player {
+            entity_id,
+            uuid: profile.uuid,
+            name: profile.name.clone(),
+            properties: profile.properties.clone(),
+            tx: outbound,
+            x: self.spawn.0 as f64 + 0.5,
+            y: self.spawn.1 as f64,
+            z: self.spawn.2 as f64 + 0.5,
+            yaw: 0.0,
+            pitch: 0.0,
+            on_ground: true,
+            gamemode: self.config.gamemode_id(),
+            flying: false,
+            inventory: vec![ItemStack::EMPTY; 46],
+            held: 0,
+            health: 20.0,
+            food: 20,
+            saturation: 5.0,
+            exp_bar: 0.0,
+            exp_level: 0,
+            exp_total: 0,
+            teleport_id: 0,
+            pending_keepalive: None,
+            sent_chunks: HashSet::new(),
+            known_mobs: HashSet::new(),
+            center: (0, 0),
+            latency: 0,
+            fall_distance: 0.0,
+            dead: false,
+        };
+        self.load_player_data(&mut player);
+        if !player.x.is_finite() || !player.y.is_finite() || !player.z.is_finite() {
+            player.x = self.spawn.0 as f64 + 0.5;
+            player.y = self.spawn.1 as f64;
+            player.z = self.spawn.2 as f64 + 0.5;
+        }
+        let (cx, cz) = ((player.x.floor() as i32) >> 4, (player.z.floor() as i32) >> 4);
+        player.center = (cx, cz);
+
+        let seed = self.world.seed;
+        let ids = self.world.ids.clone();
+        self.players.insert(conn, player);
+        self.shared.online.store(self.players.len(), Ordering::Relaxed);
+        self.metrics.logins_total += 1;
+        self.metrics.online = self.players.len();
+        let _ = reply.send(Ok(entity_id));
+        info!("{} joined the game (entity {}, uuid {})", profile.name, entity_id, profile.uuid);
+
+        let (gamemode, health, x, y, z, yaw, pitch, held, inventory) = {
+            let p = self.players.get(&conn).expect("just inserted");
+            (p.gamemode, p.health, p.x, p.y, p.z, p.yaw, p.pitch, p.held, p.inventory.clone())
+        };
+
+        // Play login.
+        let login = PlayLogin {
+            entity_id,
+            hardcore: false,
+            dimension_names: vec![
+                "minecraft:overworld".into(),
+                "minecraft:the_end".into(),
+                "minecraft:the_nether".into(),
+            ],
+            max_players: self.config.max_players as i32,
+            view_distance: self.config.view_distance,
+            simulation_distance: self.config.simulation_distance,
+            reduced_debug_info: false,
+            enable_respawn_screen: true,
+            do_limited_crafting: false,
+            dimension_type: 0,
+            dimension_name: "minecraft:overworld".into(),
+            hashed_seed: seed,
+            game_mode: gamemode,
+            previous_game_mode: 0,
+            is_debug: false,
+            is_flat: self.world.is_flat(),
+            death_location: None,
+            portal_cooldown: 0,
+            sea_level: -63,
+            online_mode: self.config.online_mode,
+            enforces_secure_chat: false,
+        };
+        self.queue_packet(conn, &Clientbound::Login(Box::new(login)));
+        self.queue_packet(conn, &Clientbound::ChangeDifficulty { difficulty: self.difficulty, locked: false });
+        self.queue_packet(
+            conn,
+            &Clientbound::PlayerAbilities {
+                flags: Self::abilities_flags(gamemode, false),
+                flying_speed: 0.05,
+                fov: 0.1,
+            },
+        );
+        self.queue_packet(conn, &Clientbound::SetHeldSlot { slot: held as i32 });
+        self.queue_packet(
+            conn,
+            &Clientbound::Raw {
+                id: ids::play_clientbound::UPDATE_RECIPES,
+                payload: bytes::Bytes::from_static(data::update_recipes_payload()),
+            },
+        );
+        self.queue_packet(conn, &Clientbound::EntityEvent { entity_id, status: 24 });
+        self.queue_packet(
+            conn,
+            &Clientbound::Raw {
+                id: ids::play_clientbound::COMMANDS,
+                payload: bytes::Bytes::from(self.commands_payload.clone()),
+            },
+        );
+        self.queue_packet(
+            conn,
+            &Clientbound::Raw {
+                id: ids::play_clientbound::RECIPE_BOOK_SETTINGS,
+                payload: bytes::Bytes::from_static(data::recipe_book_settings_payload()),
+            },
+        );
+        self.queue_packet(
+            conn,
+            &Clientbound::Raw {
+                id: ids::play_clientbound::RECIPE_BOOK_ADD,
+                payload: bytes::Bytes::from_static(data::recipe_book_add_payload()),
+            },
+        );
+        self.next_teleport_id = self.next_teleport_id.wrapping_add(1);
+        let teleport_id = self.next_teleport_id;
+        if let Some(p) = self.players.get_mut(&conn) {
+            p.teleport_id = teleport_id;
+        }
+        self.queue_packet(
+            conn,
+            &Clientbound::PlayerPosition { teleport_id, x, y, z, vx: 0.0, vy: 0.0, vz: 0.0, yaw, pitch, flags: 0 },
+        );
+        self.queue_packet(
+            conn,
+            &Clientbound::ServerData { motd: Tag::String(self.config.motd.clone()), icon_png: None },
+        );
+        let info_entries: Vec<PlayerInfoEntry> = self
+            .players
+            .values()
+            .map(|p| PlayerInfoEntry::add(p.uuid, &p.name, p.properties.clone(), p.gamemode as i32, p.latency))
+            .collect();
+        self.queue_packet(conn, &Clientbound::PlayerInfoUpdate { entries: info_entries });
+        self.queue_packet(
+            conn,
+            &Clientbound::InitializeBorder {
+                center_x: 0.0,
+                center_z: 0.0,
+                old_diameter: 59_999_968.0,
+                new_diameter: 59_999_968.0,
+                lerp_time_ms: 0,
+                portal_boundary: 29_999_984,
+                warning_blocks: 5,
+                warning_time: 300,
+            },
+        );
+        self.queue_packet(conn, &self.time_packet());
+        for packet in self.weather_packets() {
+            self.queue_packet(conn, &packet);
+        }
+        self.queue_packet(
+            conn,
+            &Clientbound::SetDefaultSpawnPosition {
+                dimension: "minecraft:overworld".into(),
+                x: self.spawn.0,
+                y: self.spawn.1,
+                z: self.spawn.2,
+                yaw: 0.0,
+                pitch: 0.0,
+            },
+        );
+        self.queue_packet(conn, &Clientbound::GameEvent { event: 13, value: 0.0 });
+        self.queue_packet(conn, &Clientbound::SetTickingState { tick_rate: 20.0, frozen: false });
+        self.queue_packet(conn, &Clientbound::SetTickingStep { step: 0 });
+        self.queue_packet(conn, &Clientbound::PostEffects { effects: Vec::new() });
+        self.queue_packet(
+            conn,
+            &Clientbound::ContainerSetContent { window_id: 0, state_id: self.container_state, items: inventory, carried: ItemStack::EMPTY },
+        );
+        self.queue_packet(
+            conn,
+            &Clientbound::SetEntityData { entity_id, metadata: vec![MetadataEntry::health(health)] },
+        );
+        self.queue_packet(conn, &Clientbound::UpdateAttributes { entity_id, attributes: self.player_attributes() });
+        self.send_to(conn, data::update_advancements_packet().to_vec());
+        let (food, saturation, exp_bar, exp_level, exp_total) = {
+            let p = self.players.get(&conn).expect("player exists");
+            (p.food, p.saturation, p.exp_bar, p.exp_level, p.exp_total)
+        };
+        self.queue_packet(conn, &Clientbound::SetHealth { health, food, saturation });
+        self.queue_packet(conn, &Clientbound::SetExperience { experience_bar: exp_bar, level: exp_level, total_experience: exp_total });
+
+        // Existing players' entities for the new player.
+        let others: Vec<u64> = self.players.keys().copied().filter(|c| *c != conn).collect();
+        for other in &others {
+            let Some(p) = self.players.get(other) else { continue };
+            let (uuid, eid, ox, oy, oz, oyaw, opitch, ohealth) = (p.uuid, p.entity_id, p.x, p.y, p.z, p.yaw, p.pitch, p.health);
+            self.queue_packet(conn, &Clientbound::BundleDelimiter);
+            self.queue_packet(
+                conn,
+                &Clientbound::AddEntity {
+                    entity_id: eid,
+                    uuid,
+                    entity_type: ids.player_entity_type,
+                    x: ox,
+                    y: oy,
+                    z: oz,
+                    velocity: [0.0; 3],
+                    yaw: oyaw,
+                    pitch: opitch,
+                    head_yaw: oyaw,
+                    data: 0,
+                },
+            );
+            self.queue_packet(conn, &Clientbound::SetEntityData { entity_id: eid, metadata: vec![MetadataEntry::health(ohealth)] });
+            self.queue_packet(conn, &Clientbound::UpdateAttributes { entity_id: eid, attributes: self.player_attributes() });
+            self.queue_packet(conn, &Clientbound::BundleDelimiter);
+        }
+
+        // Chunks around the player.
+        self.send_view_chunks(conn, cx, cz, Some((cx, cz)));
+
+        // Passive mobs already in the world (within entity view range).
+        let (jx, jz) = self.players.get(&conn).map(|p| (p.x, p.z)).unwrap_or((0.0, 0.0));
+        let mob_ids: Vec<i32> = self.mobs.keys().copied().collect();
+        let mut joined_mobs: Vec<i32> = Vec::new();
+        for eid in mob_ids {
+            let packets = self.mobs.get(&eid).and_then(|mob| {
+                if (mob.x - jx).powi(2) + (mob.z - jz).powi(2) <= 128.0 * 128.0 {
+                    Some(self.mob_spawn_packets(mob))
+                } else {
+                    None
+                }
+            });
+            if let Some(packets) = packets {
+                for packet in packets {
+                    self.queue_packet(conn, &packet);
+                }
+                joined_mobs.push(eid);
+            }
+        }
+        if let Some(p) = self.players.get_mut(&conn) {
+            p.known_mobs.extend(joined_mobs);
+        }
+
+        // Tell existing players about the new player.
+        if !others.is_empty() {
+            let info = Clientbound::PlayerInfoUpdate {
+                entries: vec![PlayerInfoEntry::add(profile.uuid, &profile.name, profile.properties.clone(), gamemode as i32, 0)],
+            };
+            let add = Clientbound::AddEntity {
+                entity_id,
+                uuid: profile.uuid,
+                entity_type: ids.player_entity_type,
+                x,
+                y,
+                z,
+                velocity: [0.0; 3],
+                yaw,
+                pitch,
+                head_yaw: yaw,
+                data: 0,
+            };
+            let data = Clientbound::SetEntityData { entity_id, metadata: vec![MetadataEntry::health(health)] };
+            let attributes = self.player_attributes();
+            for other in others.clone() {
+                self.queue_packet(other, &info);
+                self.queue_packet(other, &Clientbound::BundleDelimiter);
+                self.queue_packet(other, &add);
+                self.queue_packet(other, &data);
+                self.queue_packet(other, &Clientbound::UpdateAttributes { entity_id, attributes: attributes.clone() });
+                self.queue_packet(other, &Clientbound::BundleDelimiter);
+            }
+        }
+        self.broadcast_colored(&format!("{} joined the game", profile.name), "yellow");
+    }
+
+    fn remove_player(&mut self, conn: u64, reason: &str, announce: bool) {
+        let Some(player) = self.players.remove(&conn) else { return };
+        self.shared.online.store(self.players.len(), Ordering::Relaxed);
+        self.metrics.online = self.players.len();
+        self.metrics.disconnects_total += 1;
+        self.save_player(&player);
+        if announce {
+            self.broadcast_packet(&Clientbound::PlayerInfoRemove { uuids: vec![player.uuid] });
+            self.broadcast_packet(&Clientbound::RemoveEntities { entity_ids: vec![player.entity_id] });
+            self.broadcast_colored(&format!("{} left the game", player.name), "yellow");
+        }
+        debug!("{} disconnected ({})", player.name, reason);
+    }
+
+    // -----------------------------------------------------------------------
+    // Play packets
+    // -----------------------------------------------------------------------
+
+    fn handle_packet(&mut self, conn: u64, data: Vec<u8>) {
+        if !self.players.contains_key(&conn) {
+            return;
+        }
+        let mut r = Reader::new(&data);
+        let Ok(id) = r.read_varint() else { return };
+        let body = r.read_remaining();
+        self.metrics.packets_in += 1;
+        let decoded = match play::decode_serverbound(id, &mut Reader::new(&body)) {
+            Ok(packet) => packet,
+            Err(e) => {
+                debug!("connection {} sent invalid packet {}: {}", conn, id, e);
+                return;
+            }
+        };
+        use play::Serverbound as S;
+        match decoded {
+            S::AcceptTeleportation { teleport_id, .. } => {
+                if let Some(p) = self.players.get_mut(&conn) {
+                    if p.teleport_id == teleport_id {
+                        p.teleport_id = 0;
+                    }
+                }
+            }
+            S::Chat { message } => {
+                let Some(name) = self.players.get(&conn).map(|p| p.name.clone()) else { return };
+                self.metrics.chat_messages += 1;
+                let line = format!("<{}> {}", name, message);
+                debug!("chat: {}", line);
+                let pkt = Clientbound::SystemChat {
+                    content: Tag::String(line),
+                    overlay: false,
+                };
+                self.broadcast_packet(&pkt);
+            }
+            S::ChatCommand { command } | S::ChatCommandSigned { command } => {
+                self.handle_command(conn, &command);
+            }
+            S::KeepAlive { id } => {
+                if let Some(p) = self.players.get_mut(&conn) {
+                    if let Some((pending, _)) = p.pending_keepalive {
+                        if pending == id {
+                            p.pending_keepalive = None;
+                        }
+                    }
+                }
+            }
+            S::PingRequest { id } => {
+                self.queue_packet(conn, &Clientbound::Pong { id });
+            }
+            S::SetCarriedItem { slot } => {
+                if (0..=8).contains(&slot) {
+                    if let Some(p) = self.players.get_mut(&conn) {
+                        p.held = slot;
+                    }
+                }
+            }
+            S::Attack { target } => self.handle_attack(conn, target),
+            S::ClientCommand { action } => {
+                if action == 0 {
+                    self.respawn_player(conn);
+                }
+            }
+            S::MovePlayerPos { x, y, z, flags } => self.handle_move(conn, Some((x, y, z)), None, Some(flags)),
+            S::MovePlayerPosRot { x, y, z, yaw, pitch, flags } => {
+                self.handle_move(conn, Some((x, y, z)), Some((yaw, pitch)), Some(flags))
+            }
+            S::MovePlayerRot { yaw, pitch, flags } => self.handle_move(conn, None, Some((yaw, pitch)), Some(flags)),
+            S::MovePlayerStatusOnly { flags } => self.handle_move(conn, None, None, Some(flags)),
+            S::PlayerAction { status, x, y, z, sequence, .. } => match status {
+                0 | 2 => self.handle_break(conn, x, y, z, sequence),
+                1 => {
+                    self.queue_packet(conn, &Clientbound::BlockChangedAck { sequence });
+                }
+                3 | 4 => {
+                    let mut dropped = ItemStack::EMPTY;
+                    let mut drop_pos = (0.0, 0.0, 0.0);
+                    let mut drop_yaw = 0.0f32;
+                    if let Some(p) = self.players.get_mut(&conn) {
+                        let slot = 36 + p.held.clamp(0, 8) as usize;
+                        drop_pos = (p.x, p.y + 1.3, p.z);
+                        drop_yaw = p.yaw;
+                        if status == 3 {
+                            if p.inventory[slot].count > 0 {
+                                dropped = ItemStack::new(p.inventory[slot].item_id, 1);
+                                p.inventory[slot].count -= 1;
+                                if p.inventory[slot].count <= 0 {
+                                    p.inventory[slot] = ItemStack::EMPTY;
+                                }
+                            }
+                        } else {
+                            dropped = std::mem::replace(&mut p.inventory[slot], ItemStack::EMPTY);
+                        }
+                    }
+                    let slot = self.players.get(&conn).map(|p| 36 + p.held.clamp(0, 8) as usize).unwrap_or(36);
+                    self.sync_slot(conn, slot);
+                    if !dropped.is_empty() {
+                        // Drop the item in front of the player (opposite of look yaw).
+                        let yaw = (drop_yaw as f64).to_radians();
+                        let vx = -yaw.sin() * 0.3;
+                        let vz = yaw.cos() * 0.3;
+                        self.spawn_item(dropped, drop_pos.0, drop_pos.1, drop_pos.2, vx, 0.2, vz);
+                    }
+                }
+                6 => {
+                    if let Some(p) = self.players.get_mut(&conn) {
+                        let slot = 36 + p.held.clamp(0, 8) as usize;
+                        p.inventory.swap(slot, 45);
+                    }
+                    let slot = self.players.get(&conn).map(|p| 36 + p.held.clamp(0, 8) as usize).unwrap_or(36);
+                    self.sync_slot(conn, slot);
+                    self.sync_slot(conn, 45);
+                }
+                _ => {}
+            },
+            S::UseItemOn { x, y, z, face, inside_block, sequence, .. } => {
+                self.handle_use_item_on(conn, x, y, z, face, inside_block, sequence);
+            }
+            S::CommandSuggestion { transaction_id, text } => {
+                let names: Vec<String> = self.players.values().map(|p| p.name.clone()).collect();
+                let (start, length, found) = commands::suggestions(&text, &names);
+                let matches = found.into_iter().map(|m| (m, None)).collect();
+                self.queue_packet(
+                    conn,
+                    &Clientbound::CommandSuggestions { transaction_id, start, length, matches },
+                );
+            }
+            _ => {}
+        }
+    }
+
+    fn handle_move(&mut self, conn: u64, pos: Option<(f64, f64, f64)>, rot: Option<(f32, f32)>, flags: Option<u8>) {
+        if self.players.get(&conn).map(|p| p.dead).unwrap_or(true) {
+            return;
+        }
+        let Some((cur_x, cur_y, cur_z, cur_yaw, cur_pitch, entity_id)) =
+            self.players.get(&conn).map(|p| (p.x, p.y, p.z, p.yaw, p.pitch, p.entity_id))
+        else {
+            return;
+        };
+        let mut x = cur_x;
+        let mut y = cur_y;
+        let mut z = cur_z;
+        let mut yaw = cur_yaw;
+        let mut pitch = cur_pitch;
+        if let Some((nx, ny, nz)) = pos {
+            if !nx.is_finite() || !ny.is_finite() || !nz.is_finite() {
+                self.kick_queue.push((conn, "Invalid move".into()));
+                return;
+            }
+            let nx = nx.clamp(-3.0e7, 3.0e7);
+            let ny = ny.clamp(-2.0e7, 2.0e7);
+            let nz = nz.clamp(-3.0e7, 3.0e7);
+            let dx = nx - cur_x;
+            let dy = ny - cur_y;
+            let dz = nz - cur_z;
+            // Vanilla allows about 100 squared blocks between server-side moves
+            // (10 blocks) for a single packet; larger jumps are sent back.
+            if dx * dx + dy * dy + dz * dz > 100.0 {
+                // Moved too quickly: send the player back to the server position.
+                self.next_teleport_id = self.next_teleport_id.wrapping_add(1);
+                let tid = self.next_teleport_id;
+                if let Some(p) = self.players.get_mut(&conn) {
+                    p.teleport_id = tid;
+                    p.x = cur_x;
+                    p.y = cur_y;
+                    p.z = cur_z;
+                }
+                self.queue_packet(
+                    conn,
+                    &Clientbound::PlayerPosition {
+                        teleport_id: tid,
+                        x: cur_x,
+                        y: cur_y,
+                        z: cur_z,
+                        vx: 0.0,
+                        vy: 0.0,
+                        vz: 0.0,
+                        yaw: cur_yaw,
+                        pitch: cur_pitch,
+                        flags: 0,
+                    },
+                );
+                return;
+            }
+            x = nx;
+            y = ny;
+            z = nz;
+        }
+        if let Some((nyaw, npitch)) = rot {
+            if !nyaw.is_finite() || !npitch.is_finite() {
+                self.kick_queue.push((conn, "Invalid move".into()));
+                return;
+            }
+            yaw = nyaw.rem_euclid(360.0);
+            pitch = npitch.clamp(-90.0, 90.0);
+        }
+        let on_ground = flags.map(|f| f & 0x01 != 0).unwrap_or(true);
+        let (cx, cz) = ((x.floor() as i32) >> 4, (z.floor() as i32) >> 4);
+        let mut landing_damage = 0.0f32;
+        let old_center = match self.players.get_mut(&conn) {
+            Some(p) => {
+                if p.gamemode == 0 || p.gamemode == 2 {
+                    let down = cur_y - y;
+                    if down > 0.0 {
+                        p.fall_distance += down as f32;
+                    }
+                    if on_ground {
+                        if p.fall_distance > 3.0 {
+                            landing_damage = p.fall_distance - 3.0;
+                        }
+                        p.fall_distance = 0.0;
+                    }
+                }
+                p.x = x;
+                p.y = y;
+                p.z = z;
+                p.yaw = yaw;
+                p.pitch = pitch;
+                p.on_ground = on_ground;
+                p.center
+            }
+            None => return,
+        };
+        if landing_damage > 0.0 {
+            self.damage_player(conn, landing_damage, "fell from a high place", false);
+        }
+        // Broadcast real movement (position or rotation change) to players
+        // within 64 blocks. Vanilla clients resend the same position every 20
+        // ticks when idle; those packets are not re-broadcast.
+        let moved = (x - cur_x).abs() > 1e-6 || (y - cur_y).abs() > 1e-6 || (z - cur_z).abs() > 1e-6;
+        let rotated = (yaw - cur_yaw).abs() > 1e-3 || (pitch - cur_pitch).abs() > 1e-3;
+        if moved || rotated {
+            let nearby: Vec<u64> = self
+                .players
+                .iter()
+                .filter(|(c, p)| {
+                    **c != conn && (p.x - x).powi(2) + (p.y - y).powi(2) + (p.z - z).powi(2) <= 64.0 * 64.0
+                })
+                .map(|(c, _)| *c)
+                .collect();
+            let packet = Clientbound::TeleportEntity { entity_id, x, y, z, yaw, pitch, on_ground };
+            for other in nearby {
+                self.queue_packet(other, &packet);
+            }
+        }
+        if (cx, cz) != old_center {
+            self.send_view_chunks(conn, cx, cz, Some((cx, cz)));
+        }
+    }
+
+    /// Sends the chunk center and all view chunks not yet sent to the player.
+    fn send_view_chunks(&mut self, conn: u64, cx: i32, cz: i32, center: Option<(i32, i32)>) {
+        let radius = self.config.view_distance;
+        let Some(sent) = self.players.get(&conn).map(|p| p.sent_chunks.clone()) else { return };
+        let mut needed: Vec<(i32, i32)> = Vec::new();
+        for dz in -radius..=radius {
+            for dx in -radius..=radius {
+                let key = (cx + dx, cz + dz);
+                if !sent.contains(&key) {
+                    needed.push(key);
+                }
+            }
+        }
+        needed.sort_unstable();
+        for &(x, z) in &needed {
+            if !self.world.load_chunk(&self.region_dir, &self.legacy_dir, x, z)
+                && !self.world.is_chunk_loaded(x, z)
+            {
+                // Keep freshly generated view chunks in memory (clean) so block
+                // and mob queries do not regenerate the whole chunk.
+                let chunk = self.world.generated_chunk(x, z);
+                self.world.chunks.insert((x, z), chunk);
+            }
+        }
+        if let Some((x, z)) = center {
+            self.queue_packet(conn, &Clientbound::SetCenterChunk { x, z });
+        }
+        if needed.is_empty() {
+            let mut forgotten: Vec<(i32, i32)> = Vec::new();
+            if let Some(p) = self.players.get_mut(&conn) {
+                p.sent_chunks.retain(|&(x, z)| {
+                    let inside = (x - cx).abs() <= radius && (z - cz).abs() <= radius;
+                    if !inside {
+                        forgotten.push((x, z));
+                    }
+                    inside
+                });
+            }
+            for (x, z) in forgotten {
+                self.queue_packet(conn, &Clientbound::ForgetLevelChunk { x, z });
+            }
+            if let Some(p) = self.players.get_mut(&conn) {
+                p.center = (cx, cz);
+            }
+            return;
+        }
+        self.queue_packet(conn, &Clientbound::ChunkBatchStart);
+        for &(x, z) in &needed {
+            let packet = self.world.chunk_packet(x, z);
+            self.send_to(conn, packet);
+            self.metrics.chunks_sent += 1;
+        }
+        self.queue_packet(conn, &Clientbound::ChunkBatchFinished { batch_size: needed.len() as i32 });
+        let mut forgotten: Vec<(i32, i32)> = Vec::new();
+        if let Some(p) = self.players.get_mut(&conn) {
+            p.center = (cx, cz);
+            p.sent_chunks.retain(|&(x, z)| {
+                let inside = (x - cx).abs() <= radius && (z - cz).abs() <= radius;
+                if !inside {
+                    forgotten.push((x, z));
+                }
+                inside
+            });
+            for key in needed {
+                p.sent_chunks.insert(key);
+            }
+        }
+        for (x, z) in forgotten {
+            self.queue_packet(conn, &Clientbound::ForgetLevelChunk { x, z });
+        }
+    }
+
+    fn sync_slot(&mut self, conn: u64, slot: usize) {
+        self.container_state = self.container_state.wrapping_add(1);
+        let Some(item) = self.players.get(&conn).and_then(|p| p.inventory.get(slot).copied()) else { return };
+        self.queue_packet(
+            conn,
+            &Clientbound::ContainerSetSlot { window_id: 0, state_id: self.container_state, slot: slot as i16, item },
+        );
+    }
+
+    fn sync_inventory(&mut self, conn: u64) {
+        self.container_state = self.container_state.wrapping_add(1);
+        let Some(items) = self.players.get(&conn).map(|p| p.inventory.clone()) else { return };
+        self.queue_packet(
+            conn,
+            &Clientbound::ContainerSetContent { window_id: 0, state_id: self.container_state, items, carried: ItemStack::EMPTY },
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Block simulation: gravity, water flow and plant support
+    // -----------------------------------------------------------------------
+
+    /// Schedules a delayed check when the block at this position can react.
+    fn schedule_check(&mut self, x: i32, y: i32, z: i32, delay: u64) {
+        if !(MIN_Y..=MAX_Y).contains(&y) || !self.block_reactive(x, y, z) {
+            return;
+        }
+        if self.delayed_set.insert((x, y, z)) {
+            self.delayed_blocks.push(Reverse((self.tick_count + delay.max(1), x, y, z)));
+        }
+    }
+
+    fn block_reactive(&self, x: i32, y: i32, z: i32) -> bool {
+        let state = self.world.get_block(x, y, z);
+        let Some(name) = data::block_name(state) else { return false };
+        is_gravity_block(name) || name == "minecraft:water" || is_support_plant(name)
+    }
+
+    /// Schedules delayed checks for a changed block and its six neighbours.
+    fn on_block_changed(&mut self, x: i32, y: i32, z: i32) {
+        self.schedule_check(x, y, z, 2);
+        for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+            self.schedule_check(x + dx, y + dy, z + dz, 2);
+        }
+    }
+
+    /// Changes a block, broadcasts it and schedules neighbour checks.
+    fn set_block_notify(&mut self, x: i32, y: i32, z: i32, state: u32) -> bool {
+        if !self.world.set_block(x, y, z, state) {
+            return false;
+        }
+        self.metrics.block_changes += 1;
+        self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: state as i32 });
+        self.on_block_changed(x, y, z);
+        true
+    }
+
+    fn tick_scheduled(&mut self) {
+        let mut processed = 0;
+        while processed < 1024 {
+            let Some(&Reverse((due, x, y, z))) = self.delayed_blocks.peek() else { break };
+            if due > self.tick_count {
+                break;
+            }
+            self.delayed_blocks.pop();
+            self.delayed_set.remove(&(x, y, z));
+            processed += 1;
+            let state = self.world.get_block(x, y, z);
+            let Some(name) = data::block_name(state) else { continue };
+            if is_gravity_block(name) {
+                self.tick_gravity(x, y, z, state);
+            } else if name == "minecraft:water" {
+                self.tick_water(x, y, z, state);
+            } else if is_support_plant(name) {
+                let below = self.world.get_block(x, y - 1, z);
+                if !is_plant_support(below) {
+                    if let Some(drop) = block_drop(state) {
+                        if self.world.set_block(x, y, z, self.world.ids.air) {
+                            self.metrics.block_changes += 1;
+                            self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: self.world.ids.air as i32 });
+                            self.on_block_changed(x, y, z);
+                            self.spawn_item(drop, x as f64 + 0.5, y as f64 + 0.25, z as f64 + 0.5, 0.0, 0.15, 0.0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Falling blocks (sand, gravel, concrete powder) drop one block every two
+    /// ticks until they land. Vanilla uses a falling-block entity with smooth
+    /// motion; Aether moves the block itself.
+    fn tick_gravity(&mut self, x: i32, y: i32, z: i32, state: u32) {
+        if y <= MIN_Y {
+            return;
+        }
+        let below = self.world.get_block(x, y - 1, z);
+        // Sand/gravel fall through air, water and plants (replacing them).
+        if !Self::water_replaceable(below) && Self::water_level(below).is_none() {
+            return;
+        }
+        if !self.world.set_block(x, y - 1, z, state) {
+            return;
+        }
+        let air = self.world.ids.air;
+        self.world.set_block(x, y, z, air);
+        self.metrics.block_changes += 1;
+        self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: air as i32 });
+        self.broadcast_packet(&Clientbound::BlockUpdate { x, y: y - 1, z, state: state as i32 });
+        self.on_block_changed(x, y, z);
+        self.on_block_changed(x, y - 1, z);
+    }
+
+    fn water_level(state: u32) -> Option<u8> {
+        let (name, props) = data::block_state_info(state)?;
+        if name != "minecraft:water" {
+            return None;
+        }
+        props
+            .split(',')
+            .find_map(|pair| pair.strip_prefix("level=").and_then(|value| value.parse::<u8>().ok()))
+    }
+
+    fn water_state(level: u8) -> u32 {
+        let text = level.to_string();
+        data::block_state("minecraft:water", &[("level", text.as_str())])
+            .or_else(|| data::block_default("minecraft:water"))
+            .unwrap_or(0)
+    }
+
+    fn water_replaceable(state: u32) -> bool {
+        matches!(
+            data::block_name(state),
+            Some(
+                "minecraft:air"
+                    | "minecraft:cave_air"
+                    | "minecraft:void_air"
+                    | "minecraft:short_grass"
+                    | "minecraft:tall_grass"
+                    | "minecraft:fern"
+                    | "minecraft:large_fern"
+                    | "minecraft:dead_bush"
+                    | "minecraft:poppy"
+                    | "minecraft:dandelion"
+                    | "minecraft:oak_sapling"
+                    | "minecraft:birch_sapling"
+                    | "minecraft:snow"
+                    | "minecraft:seagrass"
+                    | "minecraft:tall_seagrass"
+                    | "minecraft:fire"
+                    | "minecraft:soul_fire"
+            )
+        )
+    }
+
+    /// Simplified water flow: sources spread horizontally up to 7 blocks and
+    /// falling water (level 8) drops straight down until it lands. Water never
+    /// dries up when its source is removed, and lava does not flow.
+    fn tick_water(&mut self, x: i32, y: i32, z: i32, state: u32) {
+        let Some(level) = Self::water_level(state) else { return };
+        let falling = level >= 8;
+        if y > MIN_Y {
+            let below = self.world.get_block(x, y - 1, z);
+            if Self::water_replaceable(below) {
+                self.place_water(x, y - 1, z, 8);
+                if falling {
+                    return;
+                }
+            } else if let Some(below_level) = Self::water_level(below) {
+                if falling {
+                    if below_level != 0 && below_level < 8 {
+                        self.place_water(x, y - 1, z, 8);
+                    }
+                    return;
+                }
+                if below_level != 0 && below_level < 8 {
+                    self.place_water(x, y - 1, z, 8);
+                }
+            }
+        }
+        let spread = if level == 0 || falling { 1 } else { level + 1 };
+        if spread > 7 {
+            return;
+        }
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let (nx, nz) = (x + dx, z + dz);
+            let neighbor = self.world.get_block(nx, y, nz);
+            if Self::water_replaceable(neighbor) {
+                self.place_water(nx, y, nz, spread);
+            } else if let Some(existing) = Self::water_level(neighbor) {
+                if existing != 0 && existing > spread && existing < 8 {
+                    self.place_water(nx, y, nz, spread);
+                }
+            }
+        }
+    }
+
+    fn place_water(&mut self, x: i32, y: i32, z: i32, level: u8) {
+        let state = Self::water_state(level);
+        if self.world.get_block(x, y, z) == state {
+            return;
+        }
+        if self.world.set_block(x, y, z, state) {
+            self.metrics.block_changes += 1;
+            self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: state as i32 });
+            self.schedule_check(x, y, z, 5);
+        }
+    }
+
+    fn is_replaceable(&self, state: u32) -> bool {
+        match data::block_name(state) {
+            Some(name) => matches!(
+                name,
+                "minecraft:air"
+                    | "minecraft:cave_air"
+                    | "minecraft:void_air"
+                    | "minecraft:short_grass"
+                    | "minecraft:tall_grass"
+                    | "minecraft:fern"
+                    | "minecraft:large_fern"
+                    | "minecraft:dead_bush"
+                    | "minecraft:poppy"
+                    | "minecraft:dandelion"
+                    | "minecraft:oak_sapling"
+                    | "minecraft:birch_sapling"
+                    | "minecraft:seagrass"
+                    | "minecraft:tall_seagrass"
+                    | "minecraft:snow"
+                    | "minecraft:fire"
+                    | "minecraft:soul_fire"
+                    | "minecraft:water"
+                    | "minecraft:lava"
+                    | "minecraft:vine"
+                    | "minecraft:light"
+                    | "minecraft:structure_void"
+            ),
+            None => false,
+        }
+    }
+
+    /// Simplified block breaking: the block is removed as soon as the client
+    /// starts digging (status 0) or finishes (status 2). See KNOWN_LIMITATIONS.
+    fn handle_break(&mut self, conn: u64, x: i32, y: i32, z: i32, sequence: i32) {
+        let Some((px, py, pz, gamemode)) = self.players.get(&conn).map(|p| (p.x, p.y, p.z, p.gamemode)) else { return };
+        self.queue_packet(conn, &Clientbound::BlockChangedAck { sequence });
+        if gamemode == 2 || gamemode == 3 {
+            return; // adventure and spectator cannot break blocks in Aether
+        }
+        if !(MIN_Y..=MAX_Y).contains(&y) {
+            return;
+        }
+        let dx = x as f64 + 0.5 - px;
+        let dy = y as f64 + 0.5 - (py + 1.62);
+        let dz = z as f64 + 0.5 - pz;
+        let old = self.world.get_block(x, y, z);
+        if dx * dx + dy * dy + dz * dz > 36.0 {
+            self.queue_packet(conn, &Clientbound::BlockUpdate { x, y, z, state: old as i32 });
+            return;
+        }
+        if old == self.world.ids.air {
+            return;
+        }
+        if data::block_name(old) == Some("minecraft:bedrock") {
+            self.queue_packet(conn, &Clientbound::BlockUpdate { x, y, z, state: old as i32 });
+            return;
+        }
+        let air = self.world.ids.air;
+        if !self.world.set_block(x, y, z, air) {
+            return;
+        }
+        self.metrics.block_changes += 1;
+        self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: air as i32 });
+        self.on_block_changed(x, y, z);
+        if gamemode == 0 {
+            if let Some(drop) = block_drop(old) {
+                self.spawn_item(drop, x as f64 + 0.5, y as f64 + 0.25, z as f64 + 0.5, 0.0, 0.15, 0.0);
+            }
+        }
+    }
+
+    fn handle_use_item_on(&mut self, conn: u64, x: i32, y: i32, z: i32, face: i32, inside_block: bool, sequence: i32) {
+        self.queue_packet(conn, &Clientbound::BlockChangedAck { sequence });
+        let Some((px, py, pz, yaw, gamemode, held, item)) = self
+            .players
+            .get(&conn)
+            .map(|p| {
+                (
+                    p.x,
+                    p.y,
+                    p.z,
+                    p.yaw,
+                    p.gamemode,
+                    p.held.clamp(0, 8) as usize,
+                    p.inventory[36 + p.held.clamp(0, 8) as usize],
+                )
+            })
+        else {
+            return;
+        };
+        if gamemode != 0 && gamemode != 1 {
+            return; // only survival and creative can place blocks
+        }
+        if item.is_empty() {
+            return;
+        }
+        let Some(item_name) = data::item_name(item.item_id) else { return };
+        let Some(block_state) = placed_state_for(item_name, face, yaw) else { return };
+        let (dx, dy, dz) = match face {
+            0 => (0, -1, 0),
+            1 => (0, 1, 0),
+            2 => (0, 0, -1),
+            3 => (0, 0, 1),
+            4 => (-1, 0, 0),
+            5 => (1, 0, 0),
+            _ => (0, 1, 0),
+        };
+        let (tx, ty, tz) = if inside_block { (x, y, z) } else { (x + dx, y + dy, z + dz) };
+        if !(MIN_Y..=MAX_Y).contains(&ty) {
+            return;
+        }
+        let ex = tx as f64 + 0.5 - px;
+        let ey = ty as f64 + 0.5 - (py + 1.62);
+        let ez = tz as f64 + 0.5 - pz;
+        let existing = self.world.get_block(tx, ty, tz);
+        let too_far = ex * ex + ey * ey + ez * ez > 25.0;
+        if too_far || !self.is_replaceable(existing) {
+            if tx != x || ty != y || tz != z {
+                self.queue_packet(conn, &Clientbound::BlockUpdate { x: tx, y: ty, z: tz, state: existing as i32 });
+            }
+            return;
+        }
+        if existing == block_state {
+            return;
+        }
+        if !self.world.set_block(tx, ty, tz, block_state) {
+            return;
+        }
+        self.metrics.block_changes += 1;
+        self.broadcast_packet(&Clientbound::BlockUpdate { x: tx, y: ty, z: tz, state: block_state as i32 });
+        self.on_block_changed(tx, ty, tz);
+        if gamemode == 0 {
+            let slot = 36 + held;
+            if let Some(p) = self.players.get_mut(&conn) {
+                p.inventory[slot].count -= 1;
+                if p.inventory[slot].count <= 0 {
+                    p.inventory[slot] = ItemStack::EMPTY;
+                }
+            }
+            self.sync_slot(conn, slot);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Commands
+    // -----------------------------------------------------------------------
+
+    // -----------------------------------------------------------------------
+    // Combat, death, respawn and dropped items
+    // -----------------------------------------------------------------------
+
+    fn next_entity(&mut self) -> i32 {
+        let id = self.next_entity_id;
+        self.next_entity_id = if id == i32::MAX { 1 } else { id + 1 };
+        id
+    }
+
+    /// Spawns a dropped item entity and sends it to every player.
+    fn spawn_item(&mut self, item: ItemStack, x: f64, y: f64, z: f64, vx: f64, vy: f64, vz: f64) {
+        if item.is_empty() {
+            return;
+        }
+        let entity_id = self.next_entity();
+        let uuid = Uuid::from_i128(rand::random());
+        let entity = ItemEntity { item, x, y, z, vx, vy, vz, age: 0, pickup_delay: 5 };
+        self.entities.insert(entity_id, entity);
+        self.broadcast_packet(&Clientbound::BundleDelimiter);
+        self.broadcast_packet(&Clientbound::AddEntity {
+            entity_id,
+            uuid,
+            entity_type: data::entity_type_id("minecraft:item").unwrap_or(72),
+            x,
+            y,
+            z,
+            velocity: [vx, vy, vz],
+            yaw: 0.0,
+            pitch: 0.0,
+            head_yaw: 0.0,
+            data: 0,
+        });
+        self.broadcast_packet(&Clientbound::SetEntityData {
+            entity_id,
+            metadata: vec![MetadataEntry { index: 8, value: MetadataValue::Slot(item) }],
+        });
+        self.broadcast_packet(&Clientbound::BundleDelimiter);
+    }
+
+    fn handle_attack(&mut self, conn: u64, target_eid: i32) {
+        let Some((ax, ay, az, attacker, gamemode)) = self.players.get(&conn).map(|p| (p.x, p.y, p.z, p.name.clone(), p.gamemode)) else { return };
+        if gamemode == 3 {
+            return;
+        }
+        // Player target.
+        let target = self
+            .players
+            .iter()
+            .find(|(_, p)| p.entity_id == target_eid && !p.dead)
+            .map(|(c, p)| (*c, p.x, p.y, p.z));
+        if let Some((tconn, tx, ty, tz)) = target {
+            if tconn == conn || !self.rule("pvp") {
+                return;
+            }
+            let d2 = (tx - ax).powi(2) + (ty - ay).powi(2) + (tz - az).powi(2);
+            if d2 > 16.0 {
+                return;
+            }
+            let cause = format!("was slain by {}", attacker);
+            self.damage_player(tconn, 4.0, &cause, false);
+            return;
+        }
+        // Passive mob target: fixed 2 hearts per hit.
+        let Some((mx, my, mz, kind, health)) = self.mobs.get(&target_eid).map(|m| (m.x, m.y, m.z, m.kind, m.health)) else { return };
+        let d2 = (mx - ax).powi(2) + (my - ay).powi(2) + (mz - az).powi(2);
+        if d2 > 16.0 {
+            return;
+        }
+        let new_health = health - 4.0;
+        if new_health > 0.0 {
+            if let Some(mob) = self.mobs.get_mut(&target_eid) {
+                mob.health = new_health;
+            }
+            self.broadcast_packet(&Clientbound::SetEntityData {
+                entity_id: target_eid,
+                metadata: vec![MetadataEntry::health(new_health)],
+            });
+            self.broadcast_packet(&Clientbound::EntityEvent { entity_id: target_eid, status: 2 });
+            return;
+        }
+        self.mobs.remove(&target_eid);
+        self.broadcast_packet(&Clientbound::EntityEvent { entity_id: target_eid, status: 3 });
+        self.remove_mob_entity(target_eid);
+        for (item_name, count) in kind.drops {
+            if let Some(item_id) = data::item_id(item_name) {
+                let vx = (rand::random::<f64>() - 0.5) * 0.3;
+                let vz = (rand::random::<f64>() - 0.5) * 0.3;
+                self.spawn_item(ItemStack::new(item_id, *count), mx, my + 0.4, mz, vx, 0.2, vz);
+            }
+        }
+    }
+
+    /// Applies damage in survival/adventure. At zero health the player dies,
+    /// drops the inventory as item entities and waits for a respawn request.
+    fn damage_player(&mut self, conn: u64, amount: f32, cause: &str, force: bool) {
+        let Some(p) = self.players.get(&conn) else { return };
+        if p.dead || p.health <= 0.0 || (!force && (p.gamemode == 1 || p.gamemode == 3)) {
+            return;
+        }
+        let (name, entity_id, x, y, z, health, food, saturation) =
+            (p.name.clone(), p.entity_id, p.x, p.y, p.z, p.health, p.food, p.saturation);
+        let new_health = (health - amount).max(0.0);
+        if new_health > 0.0 {
+            if let Some(p) = self.players.get_mut(&conn) {
+                p.health = new_health;
+            }
+            self.queue_packet(conn, &Clientbound::SetHealth { health: new_health, food, saturation });
+            self.broadcast_packet(&Clientbound::SetEntityData {
+                entity_id,
+                metadata: vec![MetadataEntry::health(new_health)],
+            });
+            self.broadcast_packet(&Clientbound::EntityEvent { entity_id, status: 2 });
+            return;
+        }
+        let mut drops = Vec::new();
+        let keep_inventory = self.rule("keepInventory");
+        if let Some(p) = self.players.get_mut(&conn) {
+            p.health = 0.0;
+            p.dead = true;
+            p.fall_distance = 0.0;
+            if p.gamemode == 0 {
+                if !keep_inventory {
+                    for slot in 0..p.inventory.len() {
+                        let item = std::mem::replace(&mut p.inventory[slot], ItemStack::EMPTY);
+                        if !item.is_empty() {
+                            drops.push(item);
+                        }
+                    }
+                }
+            } else if !keep_inventory {
+                for slot in 0..p.inventory.len() {
+                    p.inventory[slot] = ItemStack::EMPTY;
+                }
+            }
+        }
+        self.sync_inventory(conn);
+        self.queue_packet(conn, &Clientbound::SetHealth { health: 0.0, food: 0, saturation: 0.0 });
+        self.broadcast_packet(&Clientbound::EntityEvent { entity_id, status: 3 });
+        self.broadcast_packet(&Clientbound::SetEntityData {
+            entity_id,
+            metadata: vec![MetadataEntry::health(0.0)],
+        });
+        let text = format!("{} {}", name, cause);
+        self.queue_packet(conn, &Clientbound::PlayerCombatKill { player_id: entity_id, message: Tag::String(text.clone()) });
+        self.broadcast_system(&text);
+        for (i, item) in drops.into_iter().enumerate() {
+            let vx = (rand::random::<f64>() - 0.5) * 0.3;
+            let vz = (rand::random::<f64>() - 0.5) * 0.3;
+            self.spawn_item(item, x + (i as f64 % 3.0 - 1.0) * 0.15, y + 0.5, z, vx, 0.2, vz);
+        }
+    }
+
+    /// Handles `Client Command` action 0 (perform respawn).
+    fn respawn_player(&mut self, conn: u64) {
+        let Some((entity_id, gamemode, dead)) = self.players.get(&conn).map(|p| (p.entity_id, p.gamemode, p.dead)) else { return };
+        if !dead {
+            return; // only dead players may respawn (blocks Client Command abuse)
+        }
+        let (sx, sy, sz) = (self.spawn.0 as f64 + 0.5, self.spawn.1 as f64, self.spawn.2 as f64 + 0.5);
+        let (scx, scz) = ((sx.floor() as i32) >> 4, (sz.floor() as i32) >> 4);
+        if let Some(p) = self.players.get_mut(&conn) {
+            p.dead = false;
+            p.health = 20.0;
+            p.food = 20;
+            p.saturation = 5.0;
+            p.fall_distance = 0.0;
+            p.x = sx;
+            p.y = sy;
+            p.z = sz;
+            p.on_ground = true;
+            p.sent_chunks.clear();
+            p.center = (scx, scz);
+        }
+        self.queue_packet(
+            conn,
+            &Clientbound::Respawn {
+                dimension_type: 0,
+                dimension: "minecraft:overworld".into(),
+                hashed_seed: self.world.seed,
+                gamemode,
+                previous_gamemode: None,
+                is_debug: false,
+                is_flat: self.world.is_flat(),
+                death_location: None,
+                portal_cooldown: 0,
+                sea_level: -63,
+                data_kept: 0x03,
+            },
+        );
+        self.queue_packet(
+            conn,
+            &Clientbound::SetDefaultSpawnPosition {
+                dimension: "minecraft:overworld".into(),
+                x: self.spawn.0,
+                y: self.spawn.1,
+                z: self.spawn.2,
+                yaw: 0.0,
+                pitch: 0.0,
+            },
+        );
+        self.queue_packet(
+            conn,
+            &Clientbound::PlayerAbilities {
+                flags: Self::abilities_flags(gamemode, false),
+                flying_speed: 0.05,
+                fov: 0.1,
+            },
+        );
+        self.next_teleport_id = self.next_teleport_id.wrapping_add(1);
+        let teleport_id = self.next_teleport_id;
+        if let Some(p) = self.players.get_mut(&conn) {
+            p.teleport_id = teleport_id;
+        }
+        self.queue_packet(
+            conn,
+            &Clientbound::PlayerPosition { teleport_id, x: sx, y: sy, z: sz, vx: 0.0, vy: 0.0, vz: 0.0, yaw: 0.0, pitch: 0.0, flags: 0 },
+        );
+        self.queue_packet(conn, &Clientbound::SetHealth { health: 20.0, food: 20, saturation: 5.0 });
+        self.sync_inventory(conn);
+        self.queue_packet(conn, &Clientbound::SetEntityData {
+            entity_id,
+            metadata: vec![MetadataEntry::health(20.0)],
+        });
+        self.queue_packet(conn, &Clientbound::UpdateAttributes { entity_id, attributes: self.player_attributes() });
+        // Other players must see the respawned player at the spawn point and
+        // at full health even if the respawned player does not move.
+        let others: Vec<u64> = self.players.keys().copied().filter(|c| *c != conn).collect();
+        for other in others {
+            self.queue_packet(other, &Clientbound::TeleportEntity { entity_id, x: sx, y: sy, z: sz, yaw: 0.0, pitch: 0.0, on_ground: true });
+            self.queue_packet(other, &Clientbound::SetEntityData {
+                entity_id,
+                metadata: vec![MetadataEntry::health(20.0)],
+            });
+        }
+        self.send_view_chunks(conn, scx, scz, Some((scx, scz)));
+    }
+
+    /// Maximum stack size for an item (simplified: 64 for blocks and
+    /// materials, 16 for throwables, 1 for tools, armour and containers).
+    fn max_stack_size(item_id: i32) -> i32 {
+        let Some(name) = data::item_name(item_id) else { return 64 };
+        let short = name.strip_prefix("minecraft:").unwrap_or(name);
+        const SINGLE: &[&str] = &[
+            "sword", "pickaxe", "shovel", "hoe", "helmet", "chestplate", "leggings", "boots", "shears", "flint_and_steel",
+            "bow", "crossbow", "trident", "shield", "bucket", "boat", "minecart", "fishing_rod", "elytra", "totem_of_undying",
+            "bed", "door", "sign", "saddle", "horse_armor", "wolf_armor", "potion", "suspicious_stew", "mushroom_stew", "beetroot_soup",
+            "rabbit_stew", "lava_bucket", "water_bucket", "milk_bucket", "powder_snow_bucket", "axolotl_bucket", "tadpole_bucket", "pufferfish_bucket", "salmon_bucket", "cod_bucket", "tropical_fish_bucket", "cake",
+        ];
+        if name.contains("helmet") || name.contains("chestplate") || name.contains("leggings") || name.contains("boots") {
+            return 1;
+        }
+        for key in SINGLE {
+            if short.contains(key) || short.ends_with(key) {
+                return 1;
+            }
+        }
+        if short.contains("egg") || short.contains("snowball") || short.contains("ender_pearl") || short.contains("ender_eye") || short.contains("experience_bottle") || short.contains("honey_bottle") {
+            return 16;
+        }
+        64
+    }
+
+    /// Adds items to a player's inventory (hotbar first, then main inventory).
+    /// Returns the part that did not fit.
+    fn add_to_inventory(&mut self, conn: u64, mut item: ItemStack) -> ItemStack {
+        if item.is_empty() {
+            return item;
+        }
+        let Some(p) = self.players.get_mut(&conn) else { return item };
+        let max = Self::max_stack_size(item.item_id);
+        let mut order: Vec<usize> = (36..45).collect();
+        order.extend(9..36);
+        order.extend(0..9);
+        for &slot in &order {
+            let stack = &mut p.inventory[slot];
+            if stack.item_id == item.item_id && stack.count < max {
+                let add = (max - stack.count).min(item.count);
+                stack.count += add;
+                item.count -= add;
+                if item.count <= 0 {
+                    return ItemStack::EMPTY;
+                }
+            }
+        }
+        for &slot in &order {
+            let stack = &mut p.inventory[slot];
+            if stack.is_empty() && item.count > 0 {
+                let add = max.min(item.count);
+                *stack = ItemStack::new(item.item_id, add);
+                item.count -= add;
+                if item.count <= 0 {
+                    return ItemStack::EMPTY;
+                }
+            }
+        }
+        item
+    }
+
+    // -----------------------------------------------------------------------
+    // Passive mobs
+    // -----------------------------------------------------------------------
+
+    fn mob_attributes(&self, kind: &MobKind) -> Vec<(i32, f64)> {
+        let ids = &self.world.ids;
+        vec![(ids.attr_max_health, kind.health as f64), (ids.attr_movement_speed, 0.2)]
+    }
+
+    fn mob_spawn_packets(&self, mob: &Mob) -> Vec<Clientbound> {
+        let entity_type = data::entity_type_id(mob.kind.id).unwrap_or(0);
+        vec![
+            Clientbound::BundleDelimiter,
+            Clientbound::AddEntity {
+                entity_id: mob.entity_id,
+                uuid: mob.uuid,
+                entity_type,
+                x: mob.x,
+                y: mob.y,
+                z: mob.z,
+                velocity: [0.0; 3],
+                yaw: mob.yaw,
+                pitch: 0.0,
+                head_yaw: mob.yaw,
+                data: 0,
+            },
+            Clientbound::SetEntityData { entity_id: mob.entity_id, metadata: vec![MetadataEntry::health(mob.health)] },
+            Clientbound::UpdateAttributes { entity_id: mob.entity_id, attributes: self.mob_attributes(mob.kind) },
+            Clientbound::BundleDelimiter,
+        ]
+    }
+
+    /// Adds a passive mob and announces it to players within 128 blocks.
+    fn spawn_mob(&mut self, kind: &'static MobKind, x: f64, y: f64, z: f64) -> i32 {
+        let entity_id = self.next_entity();
+        let uuid = Uuid::from_i128(rand::random());
+        let mob = Mob {
+            entity_id,
+            kind,
+            uuid,
+            x,
+            y,
+            z,
+            yaw: rand::random::<f32>() * 360.0,
+            target_yaw: 0.0,
+            health: kind.health,
+            walking: false,
+            ai_timer: 20 + (rand::random::<u32>() % 60) as i32,
+        };
+        let packets = self.mob_spawn_packets(&mob);
+        let (mx, mz) = (mob.x, mob.z);
+        self.mobs.insert(entity_id, mob);
+        let viewers: Vec<u64> = self
+            .players
+            .iter()
+            .filter(|(_, p)| (p.x - mx).powi(2) + (p.z - mz).powi(2) <= 128.0 * 128.0)
+            .map(|(c, _)| *c)
+            .collect();
+        for viewer in viewers {
+            for packet in &packets {
+                self.queue_packet(viewer, packet);
+            }
+            if let Some(p) = self.players.get_mut(&viewer) {
+                p.known_mobs.insert(entity_id);
+            }
+        }
+        entity_id
+    }
+
+    /// Tells every player to forget a removed mob entity.
+    fn remove_mob_entity(&mut self, eid: i32) {
+        self.broadcast_packet(&Clientbound::RemoveEntities { entity_ids: vec![eid] });
+        for p in self.players.values_mut() {
+            p.known_mobs.remove(&eid);
+        }
+    }
+
+    /// Sends spawn bundles for nearby mobs a player does not know yet (for
+    /// example after walking toward a mob that was out of range at join) and
+    /// removes mobs that moved far away.
+    fn refresh_mob_visibility(&mut self) {
+        let conns: Vec<u64> = self.players.keys().copied().collect();
+        for conn in conns {
+            let Some((px, pz)) = self.players.get(&conn).map(|p| (p.x, p.z)) else { continue };
+            let known: HashSet<i32> = self.players.get(&conn).map(|p| p.known_mobs.clone()).unwrap_or_default();
+            let mut to_add: Vec<i32> = Vec::new();
+            let mut to_remove: Vec<i32> = Vec::new();
+            for (eid, mob) in &self.mobs {
+                let d2 = (mob.x - px).powi(2) + (mob.z - pz).powi(2);
+                if !known.contains(eid) && d2 <= 128.0 * 128.0 {
+                    to_add.push(*eid);
+                } else if known.contains(eid) && d2 > 140.0 * 140.0 {
+                    to_remove.push(*eid);
+                }
+            }
+            for eid in &to_add {
+                if let Some(mob) = self.mobs.get(eid) {
+                    let packets = self.mob_spawn_packets(mob);
+                    for packet in packets {
+                        self.queue_packet(conn, &packet);
+                    }
+                }
+            }
+            if !to_remove.is_empty() {
+                self.queue_packet(conn, &Clientbound::RemoveEntities { entity_ids: to_remove.clone() });
+            }
+            if let Some(p) = self.players.get_mut(&conn) {
+                for eid in to_add {
+                    p.known_mobs.insert(eid);
+                }
+                for eid in &to_remove {
+                    p.known_mobs.remove(eid);
+                }
+            }
+        }
+    }
+
+    fn tick_mobs(&mut self) {
+        if self.config.spawn_passive_mobs && self.rule("doMobSpawning") && !self.players.is_empty() {
+            self.mob_spawn_timer += 1;
+            if self.mob_spawn_timer >= 60 {
+                self.mob_spawn_timer = 0;
+                self.try_spawn_passive_mob();
+            }
+        }
+        let ids: Vec<i32> = self.mobs.keys().copied().collect();
+        for eid in ids {
+            self.tick_mob(eid);
+        }
+    }
+
+    /// Tries to place one passive mob on grass 12..32 blocks from a random player.
+    fn try_spawn_passive_mob(&mut self) {
+        if self.mobs.len() >= 24 {
+            return;
+        }
+        let players: Vec<(f64, f64)> = self.players.values().filter(|p| !p.dead).map(|p| (p.x, p.z)).collect();
+        if players.is_empty() {
+            return;
+        }
+        for _ in 0..12 {
+            let (px, pz) = players[rand::random::<usize>() % players.len()];
+            let angle = rand::random::<f64>() * std::f64::consts::TAU;
+            let dist = 12.0 + rand::random::<f64>() * 20.0;
+            let x = (px + angle.cos() * dist).floor() as i32;
+            let z = (pz + angle.sin() * dist).floor() as i32;
+            let Some((top, state)) = self.world.column_top(x, z) else { continue };
+            if data::block_name(state) != Some("minecraft:grass_block") || top + 2 > MAX_Y {
+                continue;
+            }
+            if self.world.get_block(x, top + 1, z) != self.world.ids.air
+                || self.world.get_block(x, top + 2, z) != self.world.ids.air
+            {
+                continue;
+            }
+            let kind = &mobs::PASSIVE_MOBS[rand::random::<usize>() % mobs::PASSIVE_MOBS.len()];
+            self.spawn_mob(kind, x as f64 + 0.5, top as f64 + 1.0, z as f64 + 0.5);
+            return;
+        }
+    }
+
+    fn tick_mob(&mut self, eid: i32) {
+        let Some(mut m) = self.mobs.remove(&eid) else { return };
+        let seen = self
+            .players
+            .values()
+            .any(|p| (p.x - m.x).powi(2) + (p.z - m.z).powi(2) <= 96.0 * 96.0);
+        if !seen || m.y < MIN_Y as f64 - 16.0 {
+            self.remove_mob_entity(eid);
+            return;
+        }
+        m.ai_timer -= 1;
+        if m.ai_timer <= 0 {
+            if rand::random::<f32>() < 0.6 {
+                m.walking = true;
+                m.target_yaw = rand::random::<f32>() * 360.0;
+                m.ai_timer = 30 + (rand::random::<u32>() % 60) as i32;
+            } else {
+                m.walking = false;
+                m.ai_timer = 20 + (rand::random::<u32>() % 50) as i32;
+            }
+        }
+        let old = (m.x, m.y, m.z, m.yaw);
+        // Gravity: settle on the ground below the mob.
+        if let Some((gy, _)) = self.world.ground_below(m.x.floor() as i32, m.z.floor() as i32, m.y.ceil() as i32 + 1) {
+            let ground = gy as f64 + 1.0;
+            if m.y > ground + 1e-4 {
+                m.y = (m.y - 0.35).max(ground);
+            } else if m.y < ground {
+                m.y = (m.y + 0.35).min(ground);
+            }
+        } else {
+            m.y -= 0.35;
+        }
+        // Wandering: turn toward the target yaw and step forward when the
+        // destination block is safe ground close to the current height.
+        if m.walking {
+            let diff = (m.target_yaw - m.yaw + 540.0).rem_euclid(360.0) - 180.0;
+            m.yaw = (m.yaw + diff.clamp(-15.0, 15.0)).rem_euclid(360.0);
+            let rad = (m.yaw as f64).to_radians();
+            let nx = m.x - rad.sin() * 0.11;
+            let nz = m.z + rad.cos() * 0.11;
+            let (bx, bz) = (nx.floor() as i32, nz.floor() as i32);
+            let destination = self.world.ground_below(bx, bz, m.y.ceil() as i32 + 2);
+            let blocked = match destination {
+                Some((gy, state)) => {
+                    let above = self.world.get_block(bx, gy + 1, bz);
+                    let wet = matches!(data::block_name(above), Some("minecraft:water") | Some("minecraft:lava"));
+                    let walkable = matches!(
+                        data::block_name(state),
+                        Some(
+                            "minecraft:grass_block"
+                                | "minecraft:dirt"
+                                | "minecraft:coarse_dirt"
+                                | "minecraft:podzol"
+                                | "minecraft:sand"
+                                | "minecraft:red_sand"
+                                | "minecraft:gravel"
+                                | "minecraft:stone"
+                                | "minecraft:granite"
+                                | "minecraft:diorite"
+                                | "minecraft:andesite"
+                                | "minecraft:oak_log"
+                                | "minecraft:birch_log"
+                                | "minecraft:snow_block"
+                                | "minecraft:moss_block"
+                                | "minecraft:mud"
+                                | "minecraft:farmland"
+                                | "minecraft:oak_planks"
+                        )
+                    );
+                    let dy = (gy as f64 + 1.0) - m.y;
+                    !walkable || wet || dy.abs() > 1.2
+                }
+                None => true,
+            };
+            if blocked {
+                // Bumped into an edge or water: pick a new direction soon.
+                m.target_yaw = (m.yaw + 90.0 + rand::random::<f32>() * 180.0).rem_euclid(360.0);
+                m.ai_timer = m.ai_timer.min(10);
+            } else if let Some((gy, _)) = destination {
+                m.x = nx;
+                m.z = nz;
+                m.y = gy as f64 + 1.0;
+            }
+        }
+        let moved = (m.x - old.0).abs() > 1e-6
+            || (m.y - old.1).abs() > 1e-6
+            || (m.z - old.2).abs() > 1e-6
+            || (m.yaw - old.3).abs() > 1e-3;
+        let packet = Clientbound::TeleportEntity {
+            entity_id: eid,
+            x: m.x,
+            y: m.y,
+            z: m.z,
+            yaw: m.yaw,
+            pitch: 0.0,
+            on_ground: true,
+        };
+        let (mx, my, mz) = (m.x, m.y, m.z);
+        self.mobs.insert(eid, m);
+        if moved {
+            let viewers: Vec<u64> = self
+                .players
+                .iter()
+                .filter(|(_, p)| {
+                    p.known_mobs.contains(&eid)
+                        && (p.x - mx).powi(2) + (p.y - my).powi(2) + (p.z - mz).powi(2) <= 64.0 * 64.0
+                })
+                .map(|(c, _)| *c)
+                .collect();
+            for viewer in viewers {
+                self.queue_packet(viewer, &packet);
+            }
+        }
+    }
+
+    /// Per-tick item physics, pickup and despawn.
+    fn tick_items(&mut self) {
+        let ids: Vec<i32> = self.entities.keys().copied().collect();
+        for eid in ids {
+            let Some(mut e) = self.entities.remove(&eid) else { continue };
+            e.vy -= 0.04;
+            e.x += e.vx;
+            e.y += e.vy;
+            e.z += e.vz;
+            let (bx, by, bz) = (e.x.floor() as i32, e.y.floor() as i32, e.z.floor() as i32);
+            let below = self.world.get_block(bx, by, bz);
+            let solid = below != self.world.ids.air && data::block_name(below) != Some("minecraft:water");
+            if solid {
+                if e.vy < 0.0 {
+                    e.y = (by + 1) as f64;
+                    e.vy = 0.0;
+                    e.vx *= 0.6;
+                    e.vz *= 0.6;
+                } else {
+                    e.vx = 0.0;
+                    e.vz = 0.0;
+                }
+            }
+            e.vx *= 0.98;
+            e.vz *= 0.98;
+            e.age += 1;
+            e.pickup_delay = (e.pickup_delay - 1).max(0);
+            if e.y < -100.0 || e.age > 6000 {
+                self.broadcast_packet(&Clientbound::RemoveEntities { entity_ids: vec![eid] });
+                continue;
+            }
+            let mut added_back = false;
+            if e.pickup_delay == 0 {
+                let conns: Vec<u64> = self.players.keys().copied().collect();
+                for conn in conns {
+                    let Some(p) = self.players.get(&conn) else { continue };
+                    if p.dead || p.gamemode == 3 {
+                        continue;
+                    }
+                    let d2 = (p.x - e.x).powi(2) + (p.y + 0.5 - e.y).powi(2) + (p.z - e.z).powi(2);
+                    if d2 > 2.25 {
+                        continue;
+                    }
+                    let left = self.add_to_inventory(conn, e.item);
+                    if left.is_empty() {
+                        self.broadcast_packet(&Clientbound::RemoveEntities { entity_ids: vec![eid] });
+                        self.sync_inventory(conn);
+                        added_back = false;
+                        e.item = ItemStack::EMPTY;
+                    } else {
+                        e.item = left;
+                        self.sync_inventory(conn);
+                        added_back = true;
+                    }
+                    break;
+                }
+            }
+            if added_back {
+                self.entities.insert(eid, e);
+            } else if !e.item.is_empty() {
+                self.entities.insert(eid, e);
+            }
+        }
+    }
+
+    /// Hunger, natural regeneration, starvation and void damage.
+    fn tick_players(&mut self) {
+        let conns: Vec<u64> = self.players.keys().copied().collect();
+        for conn in conns {
+            let Some(p) = self.players.get(&conn) else { continue };
+            if p.dead || p.gamemode == 1 || p.gamemode == 3 {
+                continue;
+            }
+            let (entity_id, mut health, mut food, saturation, y, gamemode) = (p.entity_id, p.health, p.food, p.saturation, p.y, p.gamemode);
+            if y < -80.0 && self.tick_count % 10 == 0 {
+                self.damage_player(conn, 4.0, "fell out of the world", false);
+                continue;
+            }
+            if gamemode != 0 {
+                continue; // hunger and regeneration are survival-only
+            }
+            let mut changed = false;
+            if food > 18 && health < 20.0 && self.tick_count % 40 == 0 && self.rule("naturalRegeneration") {
+                health = (health + 1.0).min(20.0);
+                changed = true;
+            }
+            if food > 0 && self.tick_count % 400 == 0 {
+                food -= 1;
+                changed = true;
+            }
+            if food == 0 && self.tick_count % 80 == 0 {
+                if let Some(p) = self.players.get_mut(&conn) {
+                    p.health = health;
+                    p.food = food;
+                }
+                self.damage_player(conn, 1.0, "starved to death", false);
+                continue;
+            }
+            if changed {
+                if let Some(p) = self.players.get_mut(&conn) {
+                    p.health = health;
+                    p.food = food;
+                }
+                self.queue_packet(conn, &Clientbound::SetHealth { health, food, saturation });
+                self.queue_packet(conn, &Clientbound::SetEntityData {
+                    entity_id,
+                    metadata: vec![MetadataEntry::health(health)],
+                });
+            }
+        }
+    }
+
+    /// Saves dirty chunks and drops clean chunks that no player can see.
+    fn tick_evict(&mut self) {
+        if self.tick_count % 100 != 0 {
+            return;
+        }
+        if self.world.dirty_chunks() > 0 {
+            // Persist modified chunks only; level.dat and player files stay
+            // under the autosave and shutdown paths.
+            if let Err(e) = self.world.save_dirty(&self.region_dir) {
+                warn!("saving chunks before eviction failed: {}", e);
+            }
+        }
+        let radius = self.config.view_distance;
+        let mut keep: HashSet<(i32, i32)> = HashSet::new();
+        for p in self.players.values() {
+            for dz in -radius..=radius {
+                for dx in -radius..=radius {
+                    keep.insert((p.center.0 + dx, p.center.1 + dz));
+                }
+            }
+        }
+        let before = self.world.chunks.len();
+        self.world.chunks.retain(|k, c| c.dirty || keep.contains(k));
+        let removed = before - self.world.chunks.len();
+        if removed > 0 {
+            debug!("evicted {} chunks from memory", removed);
+        }
+    }
+
+    fn conn_by_name(&self, name: &str) -> Option<u64> {
+        self.players.iter().find(|(_, p)| p.name.eq_ignore_ascii_case(name)).map(|(c, _)| *c)
+    }
+
+    /// Resolves a target argument: a player name or one of the simple
+    /// selectors `@s` (self), `@p` (nearest), `@a` (all) and `@r` (random).
+    fn resolve_targets(&self, conn: u64, arg: &str) -> Vec<u64> {
+        if arg == "@s" {
+            return if self.players.contains_key(&conn) { vec![conn] } else { Vec::new() };
+        }
+        let Some((sx, sy, sz)) = self.players.get(&conn).map(|p| (p.x, p.y, p.z)) else { return Vec::new() };
+        let d2 = |p: &Player| (p.x - sx).powi(2) + (p.y - sy).powi(2) + (p.z - sz).powi(2);
+        match arg {
+            "@p" => self
+                .players
+                .iter()
+                .filter(|(_, p)| !p.dead)
+                .min_by(|a, b| d2(a.1).partial_cmp(&d2(b.1)).unwrap_or(std::cmp::Ordering::Equal))
+                .map(|(c, _)| *c)
+                .into_iter()
+                .collect(),
+            "@a" => self.players.iter().filter(|(_, p)| !p.dead).map(|(c, _)| *c).collect(),
+            "@r" => {
+                let alive: Vec<u64> = self.players.iter().filter(|(_, p)| !p.dead).map(|(c, _)| *c).collect();
+                if alive.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![alive[rand::random::<usize>() % alive.len()]]
+                }
+            }
+            name => self.conn_by_name(name).into_iter().collect(),
+        }
+    }
+
+    fn day_time(&self) -> i64 {
+        self.world.time.rem_euclid(24000)
+    }
+
+    fn teleport_player(&mut self, conn: u64, x: f64, y: f64, z: f64) {
+        let Some((entity_id, yaw, pitch)) = self.players.get(&conn).map(|p| (p.entity_id, p.yaw, p.pitch)) else { return };
+        let cx = (x.floor() as i32) >> 4;
+        let cz = (z.floor() as i32) >> 4;
+        self.next_teleport_id = self.next_teleport_id.wrapping_add(1);
+        let tid = self.next_teleport_id;
+        if let Some(p) = self.players.get_mut(&conn) {
+            p.x = x;
+            p.y = y;
+            p.z = z;
+            p.teleport_id = tid;
+        }
+        self.queue_packet(
+            conn,
+            &Clientbound::PlayerPosition { teleport_id: tid, x, y, z, vx: 0.0, vy: 0.0, vz: 0.0, yaw, pitch, flags: 0 },
+        );
+        let others: Vec<u64> = self.players.keys().copied().filter(|c| *c != conn).collect();
+        let packet = Clientbound::TeleportEntity { entity_id, x, y, z, yaw, pitch, on_ground: true };
+        for other in others {
+            self.queue_packet(other, &packet);
+        }
+        self.send_view_chunks(conn, cx, cz, Some((cx, cz)));
+    }
+
+    fn handle_command(&mut self, conn: u64, raw: &str) {
+        let Some((name, is_op)) = self.players.get(&conn).map(|p| (p.name.clone(), self.shared.is_op(&p.name))) else {
+            return;
+        };
+        let line = raw.trim();
+        if line.is_empty() {
+            return;
+        }
+        let mut parts = line.split_whitespace();
+        let cmd = parts.next().unwrap_or("").to_ascii_lowercase();
+        let args: Vec<&str> = parts.collect();
+        self.metrics.commands_executed += 1;
+        debug!("{} ran /{} {:?}", name, cmd, args);
+
+        match cmd.as_str() {
+            "help" => {
+                let text = "Commands: help, list, say <message>, seed, time set|add|query <value>, tp <target> [<x> <y> <z>], gamemode <mode> [player], give <item> [count] [player], clear [player], summon <entity> [<x> <y> <z>], gamerule [<rule> [true|false]], setblock <x> <y> <z> <block>, fill <x1> <y1> <z1> <x2> <y2> <z2> <block>, kill [player], msg|tell|w <player> <message>, weather clear|rain|thunder [seconds], difficulty <level>, save, stop, op <player>, deop <player>, ban <player> [reason], pardon <player>, banlist, whitelist add|remove <player>|list|on|off";
+                self.send_system(conn, text);
+            }
+            "list" => {
+                let names: Vec<String> = self.players.values().map(|p| p.name.clone()).collect();
+                self.send_system(
+                    conn,
+                    &format!("There are {} of a max of {} players online: {}", names.len(), self.config.max_players, names.join(", ")),
+                );
+            }
+            "say" => {
+                let message = line[cmd.len()..].trim();
+                if message.is_empty() {
+                    self.send_system(conn, "Usage: /say <message>");
+                } else {
+                    self.broadcast_system(&format!("[Server] {}", message));
+                }
+            }
+            "seed" => {
+                self.send_system(conn, &format!("Seed: [{}]", self.world.seed));
+            }
+            "setblock" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let Some((px, py, pz, _)) = self.players.get(&conn).map(|p| (p.x, p.y, p.z, p.gamemode)) else { return };
+                if args.len() < 4 {
+                    self.send_system(conn, "Usage: /setblock <x> <y> <z> <block>");
+                    return;
+                }
+                let (bx, by, bz) = (px.floor() as i32, py.floor() as i32, pz.floor() as i32);
+                let (Some(x), Some(y), Some(z)) = (parse_coord(args[0], bx), parse_coord(args[1], by), parse_coord(args[2], bz)) else {
+                    self.send_system(conn, "Invalid coordinates.");
+                    return;
+                };
+                let Some(state) = resolve_block(args[3]) else {
+                    self.send_system(conn, &format!("Unknown block: {}", args[3]));
+                    return;
+                };
+                if !(MIN_Y..=MAX_Y).contains(&y) {
+                    self.send_system(conn, "Block position out of world height.");
+                    return;
+                }
+                if self.set_block_notify(x, y, z, state) {
+                    self.send_system(conn, &format!("Changed the block at {}, {}, {}", x, y, z));
+                }
+            }
+            "fill" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let Some((px, py, pz, _)) = self.players.get(&conn).map(|p| (p.x, p.y, p.z, p.gamemode)) else { return };
+                if args.len() < 7 {
+                    self.send_system(conn, "Usage: /fill <x1> <y1> <z1> <x2> <y2> <z2> <block>");
+                    return;
+                }
+                let (bx, by, bz) = (px.floor() as i32, py.floor() as i32, pz.floor() as i32);
+                let coords = (
+                    parse_coord(args[0], bx), parse_coord(args[1], by), parse_coord(args[2], bz),
+                    parse_coord(args[3], bx), parse_coord(args[4], by), parse_coord(args[5], bz),
+                );
+                let (Some(x1), Some(y1), Some(z1), Some(x2), Some(y2), Some(z2)) = coords else {
+                    self.send_system(conn, "Invalid coordinates.");
+                    return;
+                };
+                let Some(state) = resolve_block(args[6]) else {
+                    self.send_system(conn, &format!("Unknown block: {}", args[6]));
+                    return;
+                };
+                let (lo_x, hi_x) = (x1.min(x2), x1.max(x2));
+                let (lo_y, hi_y) = (y1.min(y2).max(MIN_Y), y1.max(y2).min(MAX_Y));
+                let (lo_z, hi_z) = (z1.min(z2), z1.max(z2));
+                let volume = (hi_x as i64 - lo_x as i64 + 1) * (hi_y as i64 - lo_y as i64 + 1) * (hi_z as i64 - lo_z as i64 + 1);
+                if volume <= 0 || volume > 32768 {
+                    self.send_system(conn, "Too many blocks in the specified area (maximum 32768).");
+                    return;
+                }
+                let mut updated = 0usize;
+                for y in lo_y..=hi_y {
+                    for z in lo_z..=hi_z {
+                        for x in lo_x..=hi_x {
+                            if self.world.get_block(x, y, z) != state && self.set_block_notify(x, y, z, state) {
+                                updated += 1;
+                            }
+                        }
+                    }
+                }
+                self.send_system(conn, &format!("Successfully filled {} blocks", updated));
+            }
+            "summon" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let Some(entity_arg) = args.first().copied() else {
+                    self.send_system(conn, &format!("Usage: /summon <entity> [<x> <y> <z>] (supported: {})", mobs::supported_list()));
+                    return;
+                };
+                let Some(kind) = mobs::find(entity_arg) else {
+                    self.send_system(conn, &format!("Unknown or unsupported entity: {}. Supported: {}", entity_arg, mobs::supported_list()));
+                    return;
+                };
+                let Some((px, py, pz)) = self.players.get(&conn).map(|p| (p.x, p.y, p.z)) else { return };
+                let (x, y, z) = if args.len() >= 4 {
+                    let parsed = (parse_coord_f64(args[1], px), parse_coord_f64(args[2], py), parse_coord_f64(args[3], pz));
+                    match parsed {
+                        (Some(x), Some(y), Some(z)) if x.is_finite() && y.is_finite() && z.is_finite() => (
+                            x.clamp(-3.0e7, 3.0e7),
+                            y.clamp(MIN_Y as f64, MAX_Y as f64),
+                            z.clamp(-3.0e7, 3.0e7),
+                        ),
+                        _ => {
+                            self.send_system(conn, "Invalid coordinates.");
+                            return;
+                        }
+                    }
+                } else if args.len() == 1 {
+                    (px, py, pz)
+                } else {
+                    self.send_system(conn, &format!("Usage: /summon <entity> [<x> <y> <z>] (supported: {})", mobs::supported_list()));
+                    return;
+                };
+                self.spawn_mob(kind, x, y, z);
+                let display = kind.id.strip_prefix("minecraft:").unwrap_or(kind.id);
+                let pretty = format!("{}{}", display[..1].to_ascii_uppercase(), &display[1..]);
+                self.send_system(conn, &format!("Summoned new {}", pretty));
+            }
+            "gamerule" => {
+                if args.is_empty() {
+                    let mut rules: Vec<String> = commands::GAME_RULES
+                        .iter()
+                        .map(|rule| format!("{} = {}", rule, self.rule(rule)))
+                        .collect();
+                    rules.sort();
+                    self.send_system(conn, &format!("Game rules: {}", rules.join(", ")));
+                    return;
+                }
+                let name_match = commands::GAME_RULES
+                    .iter()
+                    .find(|rule| rule.eq_ignore_ascii_case(args[0]))
+                    .copied();
+                let Some(rule_name) = name_match else {
+                    self.send_system(
+                        conn,
+                        &format!("Unknown game rule: {}. Known rules: {}", args[0], commands::GAME_RULES.join(", ")),
+                    );
+                    return;
+                };
+                match args.get(1) {
+                    None => self.send_system(conn, &format!("{} = {}", rule_name, self.rule(rule_name))),
+                    Some(value) => {
+                        if !self.require_op(conn, is_op) {
+                            return;
+                        }
+                        let parsed = match value.to_ascii_lowercase().as_str() {
+                            "true" => Some(true),
+                            "false" => Some(false),
+                            _ => None,
+                        };
+                        let Some(parsed) = parsed else {
+                            self.send_system(conn, "Game rule values must be true or false.");
+                            return;
+                        };
+                        self.game_rules.insert(rule_name.to_string(), parsed);
+                        self.send_system(conn, &format!("{} is now set to: {}", rule_name, parsed));
+                    }
+                }
+            }
+            "kill" => {
+                let targets = match args.first() {
+                    Some(target) => {
+                        let targets = self.resolve_targets(conn, target);
+                        if targets.is_empty() {
+                            self.send_system(conn, "Player not found.");
+                            return;
+                        }
+                        if targets.iter().any(|c| *c != conn) && !self.require_op(conn, is_op) {
+                            return;
+                        }
+                        targets
+                    }
+                    None => vec![conn],
+                };
+                for target_conn in targets {
+                    self.damage_player(target_conn, 1000.0, "died", true);
+                }
+            }
+            "clear" => {
+                let targets = match args.first() {
+                    Some(target) => {
+                        let targets = self.resolve_targets(conn, target);
+                        if targets.is_empty() {
+                            self.send_system(conn, "Player not found.");
+                            return;
+                        }
+                        if targets.iter().any(|c| *c != conn) && !self.require_op(conn, is_op) {
+                            return;
+                        }
+                        targets
+                    }
+                    None => vec![conn],
+                };
+                let mut names = Vec::new();
+                for target_conn in targets {
+                    if let Some(p) = self.players.get_mut(&target_conn) {
+                        for slot in 0..p.inventory.len() {
+                            p.inventory[slot] = ItemStack::EMPTY;
+                        }
+                        names.push(p.name.clone());
+                    }
+                    self.sync_inventory(target_conn);
+                }
+                self.send_system(conn, &format!("Cleared the inventory of {}", names.join(", ")));
+            }
+            "msg" | "tell" | "w" => {
+                let Some((target_name, rest)) = args.split_first() else {
+                    self.send_system(conn, "Usage: /msg <player> <message>");
+                    return;
+                };
+                let message = rest.join(" ");
+                if message.is_empty() {
+                    self.send_system(conn, "Usage: /msg <player> <message>");
+                    return;
+                }
+                let Some(target_conn) = self.conn_by_name(target_name) else {
+                    self.send_system(conn, "No player was found.");
+                    return;
+                };
+                let tname = self.players.get(&target_conn).map(|p| p.name.clone()).unwrap_or_default();
+                self.send_system(conn, &format!("to {}: {}", tname, message));
+                self.send_system(target_conn, &format!("from {}: {}", name, message));
+            }
+            "weather" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let state = match args.first().copied() {
+                    Some("clear") => Some(0u8),
+                    Some("rain") => Some(1),
+                    Some("thunder") => Some(2),
+                    _ => None,
+                };
+                let Some(state) = state else {
+                    self.send_system(conn, "Usage: /weather <clear|rain|thunder> [seconds]");
+                    return;
+                };
+                let seconds = match args.get(1) {
+                    Some(arg) => match arg.parse::<u64>() {
+                        Ok(value) if (1..=1_000_000).contains(&value) => Some(value),
+                        _ => {
+                            self.send_system(conn, "Invalid duration. Use seconds between 1 and 1000000.");
+                            return;
+                        }
+                    },
+                    None => None,
+                };
+                let ticks = seconds.map(|s| s.saturating_mul(20)).unwrap_or(6000);
+                self.set_weather(state, ticks);
+                let label = ["clear", "rain", "thunder"][state as usize];
+                let duration_text = match seconds {
+                    Some(s) => format!(" for {} seconds", s),
+                    None => String::new(),
+                };
+                self.send_system(conn, &format!("Set the weather to {}{}", label, duration_text));
+            }
+            "time" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                match args.first().copied() {
+                    Some("query") => {
+                        let t = self.day_time();
+                        let phase = if (0..13000).contains(&t) { "day" } else { "night" };
+                        self.send_system(conn, &format!("The time is {} ({})", t, phase));
+                    }
+                    Some("set") => {
+                        let Some(value) = args.get(1) else {
+                            self.send_system(conn, "Usage: /time set <day|noon|night|midnight|ticks>");
+                            return;
+                        };
+                        let target = match value.to_ascii_lowercase().as_str() {
+                            "day" => 1000,
+                            "noon" => 6000,
+                            "night" => 13000,
+                            "midnight" => 18000,
+                            other => match other.parse::<i64>() {
+                                Ok(v) => v.rem_euclid(24000),
+                                Err(_) => {
+                                    self.send_system(conn, "Invalid time value.");
+                                    return;
+                                }
+                            },
+                        };
+                        let delta = target - self.day_time();
+                        self.world.time += delta;
+                        let packet = self.time_packet();
+                        self.broadcast_packet(&packet);
+                        self.send_system(conn, &format!("Set the time to {}", target));
+                    }
+                    Some("add") => {
+                        let Some(value) = args.get(1).and_then(|a| a.parse::<i64>().ok()) else {
+                            self.send_system(conn, "Usage: /time add <ticks>");
+                            return;
+                        };
+                        self.world.time += value;
+                        let packet = self.time_packet();
+                        self.broadcast_packet(&packet);
+                        self.send_system(conn, &format!("Added {} to the time", value));
+                    }
+                    _ => self.send_system(conn, "Usage: /time query | set <value> | add <ticks>"),
+                }
+            }
+            "tp" | "teleport" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let usage = "Usage: /tp <player> | /tp <x> <y> <z> | /tp <player> <target> | /tp <player> <x> <y> <z>";
+                let Some((px, py, pz)) = self.players.get(&conn).map(|p| (p.x, p.y, p.z)) else { return };
+                if args.len() == 1 {
+                    if let Some(target_conn) = self.conn_by_name(args[0]) {
+                        let Some((x, y, z)) = self.players.get(&target_conn).map(|p| (p.x, p.y, p.z)) else { return };
+                        self.teleport_player(conn, x, y, z);
+                        self.send_system(conn, &format!("Teleported {} to {}", name, args[0]));
+                    } else {
+                        self.send_system(conn, usage);
+                    }
+                } else if args.len() == 2 {
+                    match (self.conn_by_name(args[0]), self.conn_by_name(args[1])) {
+                        (Some(from), Some(to)) => {
+                            let Some((x, y, z)) = self.players.get(&to).map(|p| (p.x, p.y, p.z)) else { return };
+                            self.teleport_player(from, x, y, z);
+                            self.send_system(conn, &format!("Teleported {} to {}", args[0], args[1]));
+                        }
+                        _ => self.send_system(conn, "Player not found."),
+                    }
+                } else if args.len() == 3 {
+                    let parsed = (parse_coord_f64(args[0], px), parse_coord_f64(args[1], py), parse_coord_f64(args[2], pz));
+                    match parsed {
+                        (Some(x), Some(y), Some(z)) if x.is_finite() && y.is_finite() && z.is_finite() => {
+                            let x = x.clamp(-3.0e7, 3.0e7);
+                            let y = y.clamp(MIN_Y as f64, MAX_Y as f64 + 1.0);
+                            let z = z.clamp(-3.0e7, 3.0e7);
+                            self.teleport_player(conn, x, y, z);
+                            self.send_system(conn, &format!("Teleported to {:.2}, {:.2}, {:.2}", x, y, z));
+                        }
+                        _ => self.send_system(conn, usage),
+                    }
+                } else if args.len() == 4 {
+                    let Some(target_conn) = self.conn_by_name(args[0]) else {
+                        self.send_system(conn, "Player not found.");
+                        return;
+                    };
+                    let parsed = (parse_coord_f64(args[1], px), parse_coord_f64(args[2], py), parse_coord_f64(args[3], pz));
+                    match parsed {
+                        (Some(x), Some(y), Some(z)) if x.is_finite() && y.is_finite() && z.is_finite() => {
+                            let x = x.clamp(-3.0e7, 3.0e7);
+                            let y = y.clamp(MIN_Y as f64, MAX_Y as f64 + 1.0);
+                            let z = z.clamp(-3.0e7, 3.0e7);
+                            self.teleport_player(target_conn, x, y, z);
+                            self.send_system(conn, &format!("Teleported {} to {:.2}, {:.2}, {:.2}", args[0], x, y, z));
+                        }
+                        _ => self.send_system(conn, usage),
+                    }
+                } else {
+                    self.send_system(conn, usage);
+                }
+            }
+            "gamemode" | "gm" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let Some(mode_arg) = args.first() else {
+                    self.send_system(conn, "Usage: /gamemode <survival|creative|adventure|spectator> [player]");
+                    return;
+                };
+                let Some(gamemode) = parse_gamemode(mode_arg) else {
+                    self.send_system(conn, "Unknown game mode. Use survival, creative, adventure or spectator.");
+                    return;
+                };
+                let target_conn = match args.get(1) {
+                    Some(target_name) => match self.conn_by_name(target_name) {
+                        Some(c) => c,
+                        None => {
+                            self.send_system(conn, &format!("Player {} is not online.", target_name));
+                            return;
+                        }
+                    },
+                    None => conn,
+                };
+                let Some((target_uuid, target_name, health)) =
+                    self.players.get(&target_conn).map(|p| (p.uuid, p.name.clone(), p.health))
+                else {
+                    return;
+                };
+                if let Some(p) = self.players.get_mut(&target_conn) {
+                    p.gamemode = gamemode;
+                    if gamemode != 1 && gamemode != 3 {
+                        p.flying = false;
+                    }
+                }
+                self.queue_packet(
+                    target_conn,
+                    &Clientbound::PlayerAbilities {
+                        flags: Self::abilities_flags(gamemode, false),
+                        flying_speed: 0.05,
+                        fov: 0.1,
+                    },
+                );
+                let event = Clientbound::GameEvent { event: 3, value: gamemode as f32 };
+                self.broadcast_packet(&event);
+                let entry = PlayerInfoEntry {
+                    uuid: target_uuid,
+                    name: None,
+                    properties: Vec::new(),
+                    gamemode: Some(gamemode as i32),
+                    listed: None,
+                    latency: None,
+                    display_name: None,
+                    list_priority: None,
+                    hat: None,
+                };
+                self.broadcast_packet(&Clientbound::PlayerInfoUpdate { entries: vec![entry] });
+                let _ = health;
+                self.send_system(conn, &format!("Set {}'s game mode to {}", target_name, gamemode_name(gamemode)));
+            }
+            "give" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let Some(item_arg) = args.first() else {
+                    self.send_system(conn, "Usage: /give <item> [count] [player]");
+                    return;
+                };
+                let item_name = if item_arg.contains(':') {
+                    item_arg.to_string()
+                } else {
+                    format!("minecraft:{}", item_arg)
+                };
+                let Some(item_id) = data::item_id(&item_name) else {
+                    self.send_system(conn, &format!("Unknown item: {}", item_arg));
+                    return;
+                };
+                let mut count: i32 = 1;
+                let mut target_conn = conn;
+                if let Some(arg) = args.get(1) {
+                    if let Ok(n) = arg.parse::<i32>() {
+                        count = n.clamp(1, 64);
+                    } else if let Some(c) = self.conn_by_name(arg) {
+                        target_conn = c;
+                    } else {
+                        self.send_system(conn, &format!("Player {} is not online.", arg));
+                        return;
+                    }
+                }
+                if let Some(arg) = args.get(2) {
+                    match self.conn_by_name(arg) {
+                        Some(c) => target_conn = c,
+                        None => {
+                            self.send_system(conn, &format!("Player {} is not online.", arg));
+                            return;
+                        }
+                    }
+                }
+                let mut remaining = count;
+                if let Some(p) = self.players.get_mut(&target_conn) {
+                    // Merge into existing stacks first.
+                    for slot in 9..45 {
+                        if remaining <= 0 {
+                            break;
+                        }
+                        let stack = &mut p.inventory[slot];
+                        if !stack.is_empty() && stack.item_id == item_id && stack.count < 64 {
+                            let add = remaining.min(64 - stack.count);
+                            stack.count += add;
+                            remaining -= add;
+                        }
+                    }
+                    // Vanilla prefers the hotbar (36..45), then the main inventory (9..36).
+                    for slot in (36..45).chain(9..36) {
+                        if remaining <= 0 {
+                            break;
+                        }
+                        if p.inventory[slot].is_empty() {
+                            let add = remaining.min(64);
+                            p.inventory[slot] = ItemStack::new(item_id, add);
+                            remaining -= add;
+                        }
+                    }
+                }
+                if remaining == count {
+                    self.send_system(conn, "No inventory space.");
+                    return;
+                }
+                self.sync_inventory(target_conn);
+                let target_name = self.players.get(&target_conn).map(|p| p.name.clone()).unwrap_or_default();
+                self.send_system(conn, &format!("Gave {} x{} to {}", item_name, count - remaining, target_name));
+            }
+            "difficulty" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let Some(value) = args.first().and_then(|a| difficulty_id(a).or_else(|| a.parse::<u8>().ok().filter(|v| *v <= 3))) else {
+                    self.send_system(conn, "Usage: /difficulty <peaceful|easy|normal|hard>");
+                    return;
+                };
+                self.difficulty = value;
+                let packet = Clientbound::ChangeDifficulty { difficulty: value, locked: false };
+                self.broadcast_packet(&packet);
+                self.send_system(conn, &format!("The difficulty has been set to {}", difficulty_name(value)));
+            }
+            "save" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let saved = self.save_world();
+                self.send_system(conn, &format!("Saved the world ({} dirty chunks).", saved));
+            }
+            "stop" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                self.broadcast_system("Stopping the server...");
+                self.request_shutdown();
+            }
+            "op" | "deop" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let Some(target) = args.first() else {
+                    self.send_system(conn, &format!("Usage: /{} <player>", cmd));
+                    return;
+                };
+                let key = target.to_ascii_lowercase();
+                let changed = {
+                    let mut access = self.shared.access();
+                    if cmd == "op" {
+                        access.ops.insert(key.clone())
+                    } else {
+                        access.ops.remove(&key)
+                    }
+                };
+                self.persist_access();
+                if cmd == "op" {
+                    self.send_system(conn, &format!("{} is now an operator ({}).", target, if changed { "added" } else { "already was" }));
+                } else {
+                    self.send_system(conn, &format!("{} is no longer an operator ({}).", target, if changed { "removed" } else { "was not" }));
+                }
+            }
+            "ban" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let Some(target) = args.first() else {
+                    self.send_system(conn, "Usage: /ban <player> [reason]");
+                    return;
+                };
+                let reason = if args.len() > 1 { args[1..].join(" ") } else { String::new() };
+                {
+                    let mut access = self.shared.access();
+                    access.banned.insert(target.to_ascii_lowercase());
+                }
+                self.persist_access();
+                if let Some(target_conn) = self.conn_by_name(target) {
+                    let text = if reason.is_empty() {
+                        "You are banned from this server.".to_string()
+                    } else {
+                        format!("You are banned from this server. Reason: {}", reason)
+                    };
+                    self.queue_packet(target_conn, &Clientbound::Disconnect { reason: Tag::String(text) });
+                    self.kick_queue.push((target_conn, "banned".into()));
+                }
+                self.send_system(conn, &format!("Banned {}", target));
+            }
+            "pardon" | "unban" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let Some(target) = args.first() else {
+                    self.send_system(conn, "Usage: /pardon <player>");
+                    return;
+                };
+                let removed = self.shared.access().banned.remove(&target.to_ascii_lowercase());
+                self.persist_access();
+                self.send_system(conn, &format!("{} was {} banned", target, if removed { "un" } else { "not" }));
+            }
+            "banlist" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                let mut names: Vec<String> = self.shared.access().banned.iter().cloned().collect();
+                names.sort();
+                self.send_system(conn, &format!("Banned players ({}): {}", names.len(), if names.is_empty() { "none".to_string() } else { names.join(", ") }));
+            }
+            "whitelist" | "wl" => {
+                if !self.require_op(conn, is_op) {
+                    return;
+                }
+                match args.first().map(|s| s.to_ascii_lowercase()).as_deref() {
+                    Some("add") | Some("remove") => match args.get(1) {
+                        Some(target) => {
+                            let key = target.to_ascii_lowercase();
+                            if args[0].eq_ignore_ascii_case("add") {
+                                if self.shared.access().whitelist.insert(key) {
+                                    self.send_system(conn, &format!("{} added to the whitelist", target));
+                                } else {
+                                    self.send_system(conn, &format!("{} is already on the whitelist", target));
+                                }
+                            } else if self.shared.access().whitelist.remove(&key) {
+                                self.send_system(conn, &format!("{} removed from the whitelist", target));
+                            } else {
+                                self.send_system(conn, &format!("{} is not on the whitelist", target));
+                            }
+                        }
+                        None => self.send_system(conn, "Usage: /whitelist add|remove <player>"),
+                    },
+                    Some("on") => {
+                        self.shared.access().whitelist_enabled = true;
+                        self.send_system(conn, "Whitelist is now enabled.");
+                    }
+                    Some("off") => {
+                        self.shared.access().whitelist_enabled = false;
+                        self.send_system(conn, "Whitelist is now disabled.");
+                    }
+                    Some("list") => {
+                        let mut names: Vec<String> = self.shared.access().whitelist.iter().cloned().collect();
+                        names.sort();
+                        self.send_system(conn, &format!("Whitelisted ({}): {}", names.len(), names.join(", ")));
+                    }
+                    _ => self.send_system(conn, "Usage: /whitelist add|remove <player> | list | on | off"),
+                }
+                self.persist_access();
+            }
+            _ => {
+                self.send_system(conn, &format!("Unknown command: /{}. Try /help.", cmd));
+            }
+        }
+    }
+
+    fn require_op(&mut self, conn: u64, is_op: bool) -> bool {
+        if is_op {
+            true
+        } else {
+            self.send_system(conn, "You do not have permission to use this command.");
+            false
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Tick
+    // -----------------------------------------------------------------------
+
+    fn tick_weather(&mut self) {
+        if !self.rule("doWeatherCycle") {
+            return;
+        }
+        if self.weather != 0 && self.weather_timer > 0 {
+            self.weather_timer -= 1;
+            if self.weather_timer == 0 {
+                self.set_weather(0, 0);
+            }
+        }
+    }
+
+    fn tick(&mut self) {
+        self.tick_count += 1;
+        if self.rule("doDaylightCycle") {
+            self.world.time += 1;
+        }
+        self.tick_keepalive();
+        self.tick_items();
+        self.tick_mobs();
+        if self.tick_count % 10 == 0 {
+            self.refresh_mob_visibility();
+        }
+        self.tick_players();
+        self.tick_scheduled();
+        self.tick_weather();
+        self.tick_evict();
+        if self.tick_count % 20 == 0 {
+            let packet = self.time_packet();
+            self.broadcast_packet(&packet);
+        }
+        if self.config.autosave_seconds > 0 && self.last_autosave.elapsed() >= Duration::from_secs(self.config.autosave_seconds) {
+            self.last_autosave = Instant::now();
+            let saved = self.save_world();
+            info!("autosave: {} dirty chunks saved", saved);
+        }
+        if self.last_metrics_log.elapsed() >= Duration::from_secs(60) {
+            self.last_metrics_log = Instant::now();
+            let s = self.metrics.snapshot();
+            info!(
+                "tps={:.2} mspt_avg={:.2} mspt_p95={:.2} online={} chunks_sent={} packets_in={} packets_out={}",
+                s.tps, s.mspt_avg, s.mspt_p95, s.online, s.chunks_sent, s.packets_in, s.packets_out
+            );
+        }
+    }
+
+    /// Sends keep-alive pings every 15 seconds and enforces the configured
+    /// timeout on every tick (checked per player, so short timeouts work).
+    fn tick_keepalive(&mut self) {
+        let now = Instant::now();
+        let timeout = Duration::from_secs(self.config.keepalive_timeout_seconds.max(1));
+        let send_pings = self.last_keepalive.elapsed() >= Duration::from_secs(15);
+        if send_pings {
+            self.last_keepalive = now;
+        }
+        let conns: Vec<u64> = self.players.keys().copied().collect();
+        for conn in conns {
+            let state = self.players.get(&conn).map(|p| p.pending_keepalive);
+            let Some(pending) = state else { continue };
+            match pending {
+                Some((_, sent)) if sent.elapsed() > timeout => {
+                    self.kick_queue.push((conn, "Timed out".into()));
+                }
+                Some(_) => {}
+                None => {
+                    if !send_pings {
+                        continue;
+                    }
+                    let id: i64 = rand::random();
+                    if let Some(p) = self.players.get_mut(&conn) {
+                        p.pending_keepalive = Some((id, now));
+                    }
+                    self.queue_packet(conn, &Clientbound::KeepAlive { id });
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Player data
+    // -----------------------------------------------------------------------
+
+    fn load_player_data(&self, player: &mut Player) {
+        let path = storage::player_data_path(&self.world_dir, &player.uuid.hyphenated());
+        if !path.exists() {
+            return;
+        }
+        let root = match storage::read_gzip_nbt(&path) {
+            Ok(root) => root,
+            Err(e) => {
+                warn!("cannot read player data {}: {}", path.display(), e);
+                return;
+            }
+        };
+        if let Some(list) = root.get("Pos").and_then(|t| t.as_list()) {
+            if list.len() == 3 {
+                if let (Some(x), Some(y), Some(z)) = (tag_f64(&list[0]), tag_f64(&list[1]), tag_f64(&list[2])) {
+                    player.x = x;
+                    player.y = y;
+                    player.z = z;
+                }
+            }
+        }
+        if let Some(list) = root.get("Rotation").and_then(|t| t.as_list()) {
+            if list.len() == 2 {
+                if let (Some(yaw), Some(pitch)) = (tag_f32(&list[0]), tag_f32(&list[1])) {
+                    player.yaw = yaw;
+                    player.pitch = pitch;
+                }
+            }
+        }
+        if let Some(gm) = root.get_i32("playerGameType") {
+            if (0..=3).contains(&gm) {
+                player.gamemode = gm as u8;
+            }
+        }
+        if let Some(h) = root.get("Health").and_then(tag_f32) {
+            if h.is_finite() && h > 0.0 {
+                player.health = h.min(20.0);
+            }
+        }
+        if let Some(food) = root.get_i32("foodLevel") {
+            player.food = food.clamp(0, 20);
+        }
+        if let Some(sat) = root.get("foodSaturationLevel").and_then(tag_f32) {
+            if sat.is_finite() && sat >= 0.0 {
+                player.saturation = sat;
+            }
+        }
+        if let Some(level) = root.get_i32("XpLevel") {
+            player.exp_level = level.max(0);
+        }
+        if let Some(bar) = root.get("XpP").and_then(tag_f32) {
+            if bar.is_finite() {
+                player.exp_bar = bar.clamp(0.0, 1.0);
+            }
+        }
+        if let Some(total) = root.get_i32("XpTotal") {
+            player.exp_total = total.max(0);
+        }
+        if let Some(abilities) = root.get_compound("abilities") {
+            if let Some(flying) = abilities.get_bool("flying") {
+                player.flying = flying && (player.gamemode == 1 || player.gamemode == 3);
+            }
+        }
+        if let Some(inventory) = root.get("Inventory").and_then(|t| t.as_list()) {
+            for entry in inventory {
+                let Some(c) = entry.as_compound() else { continue };
+                let Some(slot) = c.get_i32("Slot") else { continue };
+                if !(0..46).contains(&slot) {
+                    continue;
+                }
+                let item_id = match c.get("id") {
+                    Some(Tag::String(name)) => data::item_id(name).unwrap_or(0),
+                    Some(Tag::Int(id)) => *id,
+                    _ => 0,
+                };
+                let count = c.get_i32("count").or_else(|| c.get_i32("Count")).unwrap_or(1);
+                if item_id > 0 && count > 0 {
+                    player.inventory[slot as usize] = ItemStack::new(item_id, count.min(64));
+                }
+            }
+        }
+    }
+
+    fn save_player(&self, player: &Player) -> bool {
+        let path = storage::player_data_path(&self.world_dir, &player.uuid.hyphenated());
+        let mut root = Compound::new();
+        root.insert("DataVersion", Tag::Int(5023));
+        let b = player.uuid.0;
+        root.insert(
+            "UUID",
+            Tag::IntArray(vec![
+                i32::from_be_bytes([b[0], b[1], b[2], b[3]]),
+                i32::from_be_bytes([b[4], b[5], b[6], b[7]]),
+                i32::from_be_bytes([b[8], b[9], b[10], b[11]]),
+                i32::from_be_bytes([b[12], b[13], b[14], b[15]]),
+            ]),
+        );
+        root.insert("Dimension", Tag::String("minecraft:overworld".into()));
+        root.insert("Pos", Tag::List(vec![Tag::Double(player.x), Tag::Double(player.y), Tag::Double(player.z)]));
+        root.insert("Motion", Tag::List(vec![Tag::Double(0.0), Tag::Double(0.0), Tag::Double(0.0)]));
+        root.insert("Rotation", Tag::List(vec![Tag::Float(player.yaw), Tag::Float(player.pitch)]));
+        root.insert("playerGameType", Tag::Int(player.gamemode as i32));
+        root.insert("Health", Tag::Float(player.health));
+        root.insert("foodLevel", Tag::Int(player.food));
+        root.insert("foodSaturationLevel", Tag::Float(player.saturation));
+        root.insert("XpLevel", Tag::Int(player.exp_level));
+        root.insert("XpP", Tag::Float(player.exp_bar));
+        root.insert("XpTotal", Tag::Int(player.exp_total));
+        root.insert("Air", Tag::Short(300));
+        root.insert("OnGround", Tag::Byte(if player.on_ground { 1 } else { 0 }));
+        root.insert("FallFlying", Tag::Byte(0));
+        root.insert("DeathTime", Tag::Short(0));
+        root.insert("Fire", Tag::Short(-20));
+        let mut abilities = Compound::new();
+        abilities.insert("flying", Tag::Byte(if player.flying { 1 } else { 0 }));
+        abilities.insert("mayfly", Tag::Byte(if player.gamemode == 1 || player.gamemode == 3 { 1 } else { 0 }));
+        abilities.insert("invulnerable", Tag::Byte(if player.gamemode == 1 || player.gamemode == 3 { 1 } else { 0 }));
+        abilities.insert("instabuild", Tag::Byte(if player.gamemode == 1 { 1 } else { 0 }));
+        abilities.insert("mayBuild", Tag::Byte(1));
+        abilities.insert("walkSpeed", Tag::Float(0.1));
+        abilities.insert("flySpeed", Tag::Float(0.05));
+        root.insert("abilities", Tag::Compound(abilities));
+        let mut items = Vec::new();
+        for (slot, item) in player.inventory.iter().enumerate() {
+            if item.is_empty() {
+                continue;
+            }
+            let Some(name) = data::item_name(item.item_id) else { continue };
+            let mut c = Compound::new();
+            c.insert("Slot", Tag::Byte(slot as i8));
+            c.insert("id", Tag::String(name.to_string()));
+            c.insert("count", Tag::Int(item.count));
+            items.push(Tag::Compound(c));
+        }
+        root.insert("Inventory", Tag::List(items));
+        root.insert("EnderItems", Tag::List(vec![]));
+        storage::write_gzip_nbt_atomic(&path, "", &root).is_ok()
+    }
+
+    // -----------------------------------------------------------------------
+    // World saving
+    // -----------------------------------------------------------------------
+
+    fn save_world(&mut self) -> usize {
+        let saved = match self.world.save_dirty(&self.region_dir) {
+            Ok(n) => n,
+            Err(e) => {
+                warn!("saving chunks failed: {}", e);
+                0
+            }
+        };
+        for player in self.players.values() {
+            if !self.save_player(player) {
+                warn!("saving player {} failed", player.name);
+            }
+        }
+        let rules = {
+            let mut compound = Compound::new();
+            for (name, value) in &self.game_rules {
+                compound.insert(name.as_str(), Tag::String(if *value { "true" } else { "false" }.to_string()));
+            }
+            compound
+        };
+        let raining = Tag::Byte(if self.weather >= 1 { 1 } else { 0 });
+        let thundering = Tag::Byte(if self.weather == 2 { 1 } else { 0 });
+        let root = if self.level_path.exists() {
+            storage::read_gzip_nbt(&self.level_path).unwrap_or_else(|_| {
+                storage::default_level_root(
+                    &self.config.level_name,
+                    self.world.seed,
+                    self.config.gamemode_id(),
+                    self.config.difficulty_id(),
+                    self.spawn,
+                )
+            })
+        } else {
+            storage::default_level_root(
+                &self.config.level_name,
+                self.world.seed,
+                self.config.gamemode_id(),
+                self.config.difficulty_id(),
+                self.spawn,
+            )
+        };
+        let mut root = root;
+        if let Some(data) = storage::level_data_mut(&mut root) {
+            data.insert("Time", Tag::Long(self.world.time));
+            data.insert("LastPlayed", Tag::Long(aether_util::unix_millis()));
+            data.insert("GameRules", Tag::Compound(rules.clone()));
+            data.insert("raining", raining);
+            data.insert("thundering", thundering);
+            data.insert("weather_timer", Tag::Long(self.weather_timer as i64));
+        } else {
+            let mut data = Compound::new();
+            data.insert("Time", Tag::Long(self.world.time));
+            data.insert("LastPlayed", Tag::Long(aether_util::unix_millis()));
+            data.insert("GameRules", Tag::Compound(rules));
+            data.insert("raining", raining);
+            data.insert("thundering", thundering);
+            data.insert("weather_timer", Tag::Long(self.weather_timer as i64));
+            root.insert("Data", Tag::Compound(data));
+        }
+        if let Err(e) = storage::write_gzip_nbt_atomic(&self.level_path, "", &root) {
+            warn!("saving level.dat failed: {}", e);
+        }
+        self.persist_access();
+        self.metrics.saves += 1;
+        saved
+    }
+}
+
+/// Parses an absolute coordinate or a `~`/`~N` relative coordinate.
+fn parse_coord(text: &str, base: i32) -> Option<i32> {
+    match text.strip_prefix('~') {
+        Some(rest) => {
+            if rest.is_empty() {
+                Some(base)
+            } else {
+                rest.parse::<i32>().ok().map(|v| base + v)
+            }
+        }
+        None => text.parse::<i32>().ok(),
+    }
+}
+
+/// Resolves `stone`, `minecraft:stone` or `oak_log[axis=x]` to a block state id.
+fn resolve_block(arg: &str) -> Option<u32> {
+    let (name, props) = match arg.split_once('[') {
+        Some((n, rest)) => {
+            let rest = rest.strip_suffix(']')?;
+            let mut pairs = Vec::new();
+            for kv in rest.split(',') {
+                let (k, v) = kv.split_once('=')?;
+                pairs.push((k.trim(), v.trim()));
+            }
+            (n, pairs)
+        }
+        None => (arg, Vec::new()),
+    };
+    let full = if name.contains(':') {
+        name.to_string()
+    } else {
+        format!("minecraft:{}", name)
+    };
+    if props.is_empty() {
+        data::block_default(&full)
+    } else {
+        data::block_state(&full, &props)
+    }
+}
+
+fn tag_f64(tag: &Tag) -> Option<f64> {
+    match tag {
+        Tag::Double(v) => Some(*v),
+        Tag::Float(v) => Some(*v as f64),
+        Tag::Int(v) => Some(*v as f64),
+        Tag::Long(v) => Some(*v as f64),
+        _ => None,
+    }
+}
+
+fn tag_f32(tag: &Tag) -> Option<f32> {
+    match tag {
+        Tag::Float(v) => Some(*v),
+        Tag::Double(v) => Some(*v as f32),
+        Tag::Int(v) => Some(*v as f32),
+        _ => None,
+    }
+}
+
+/// Parses an absolute or `~`/`~N` relative coordinate as a float.
+fn parse_coord_f64(text: &str, base: f64) -> Option<f64> {
+    match text.strip_prefix('~') {
+        Some(rest) => {
+            if rest.is_empty() {
+                Some(base)
+            } else {
+                rest.parse::<f64>().ok().map(|value| base + value)
+            }
+        }
+        None => text.parse::<f64>().ok(),
+    }
+}
+
+fn is_gravity_block(name: &str) -> bool {
+    matches!(name, "minecraft:sand" | "minecraft:red_sand" | "minecraft:gravel") || name.ends_with("_concrete_powder")
+}
+
+fn is_support_plant(name: &str) -> bool {
+    matches!(
+        name,
+        "minecraft:short_grass"
+            | "minecraft:poppy"
+            | "minecraft:dandelion"
+            | "minecraft:oak_sapling"
+            | "minecraft:birch_sapling"
+    )
+}
+
+fn is_plant_support(state: u32) -> bool {
+    matches!(
+        data::block_name(state),
+        Some(
+            "minecraft:grass_block"
+                | "minecraft:dirt"
+                | "minecraft:coarse_dirt"
+                | "minecraft:podzol"
+                | "minecraft:rooted_dirt"
+                | "minecraft:mycelium"
+                | "minecraft:moss_block"
+                | "minecraft:mud"
+                | "minecraft:farmland"
+        )
+    )
+}
+
+/// Item dropped when a block is broken in survival (simplified loot table).
+fn block_drop(state: u32) -> Option<ItemStack> {
+    let name = data::block_name(state)?;
+    let dropped = match name {
+        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air" | "minecraft:water" | "minecraft:lava"
+        | "minecraft:fire" | "minecraft:soul_fire" => return None,
+        "minecraft:grass_block" => "minecraft:dirt",
+        "minecraft:stone" => "minecraft:cobblestone",
+        "minecraft:deepslate" => "minecraft:cobbled_deepslate",
+        "minecraft:coal_ore" | "minecraft:deepslate_coal_ore" => "minecraft:coal",
+        "minecraft:iron_ore" | "minecraft:deepslate_iron_ore" => "minecraft:raw_iron",
+        "minecraft:copper_ore" | "minecraft:deepslate_copper_ore" => "minecraft:raw_copper",
+        "minecraft:gold_ore" | "minecraft:deepslate_gold_ore" => "minecraft:raw_gold",
+        "minecraft:diamond_ore" | "minecraft:deepslate_diamond_ore" => "minecraft:diamond",
+        "minecraft:redstone_ore" | "minecraft:deepslate_redstone_ore" => "minecraft:redstone",
+        "minecraft:lapis_ore" | "minecraft:deepslate_lapis_ore" => "minecraft:lapis_lazuli",
+        "minecraft:emerald_ore" | "minecraft:deepslate_emerald_ore" => "minecraft:emerald",
+        "minecraft:oak_leaves" => "minecraft:oak_sapling",
+        "minecraft:birch_leaves" => "minecraft:birch_sapling",
+        "minecraft:short_grass" | "minecraft:tall_grass" | "minecraft:fern" | "minecraft:large_fern" => "minecraft:wheat_seeds",
+        other => other,
+    };
+    let id = data::item_id(dropped)?;
+    Some(ItemStack::new(id, 1))
+}
+
+/// State placed for an item: logs follow the clicked face, stairs and slabs
+/// follow the player's yaw and the clicked half. Other blocks use the default
+/// state. Properties that depend on neighbours (stair shape, double slabs,
+/// waterlogged state) are not computed.
+fn placed_state_for(item_name: &str, face: i32, yaw: f32) -> Option<u32> {
+    let default = data::block_default(item_name)?;
+    let short = item_name.strip_prefix("minecraft:").unwrap_or(item_name);
+    if short.ends_with("_log") || short.ends_with("_wood") || short.ends_with("_stem") || short.ends_with("_hyphae") {
+        let axis = match face {
+            0 | 1 => "y",
+            2 | 3 => "z",
+            4 | 5 => "x",
+            _ => "y",
+        };
+        if let Some(state) = data::block_state(item_name, &[("axis", axis)]) {
+            return Some(state);
+        }
+    }
+    if short.ends_with("_stairs") {
+        let half = if face == 0 { "top" } else { "bottom" };
+        if let Some(state) = data::block_state(
+            item_name,
+            &[("facing", stairs_facing(yaw)), ("half", half), ("shape", "straight"), ("waterlogged", "false")],
+        ) {
+            return Some(state);
+        }
+    }
+    if short.ends_with("_slab") {
+        let kind = if face == 0 { "top" } else { "bottom" };
+        if let Some(state) = data::block_state(item_name, &[("type", kind), ("waterlogged", "false")]) {
+            return Some(state);
+        }
+    }
+    Some(default)
+}
+
+/// Stairs face the player. Yaw 0 looks toward +Z (south), 90 toward -X (west).
+fn stairs_facing(yaw: f32) -> &'static str {
+    let yaw = yaw.rem_euclid(360.0);
+    if !(45.0..315.0).contains(&yaw) {
+        "north"
+    } else if yaw < 135.0 {
+        "east"
+    } else if yaw < 225.0 {
+        "south"
+    } else {
+        "west"
+    }
+}
+
+fn parse_gamemode(text: &str) -> Option<u8> {
+    match text.to_ascii_lowercase().as_str() {
+        "survival" | "s" | "0" => Some(0),
+        "creative" | "c" | "1" => Some(1),
+        "adventure" | "a" | "2" => Some(2),
+        "spectator" | "sp" | "3" => Some(3),
+        _ => gamemode_id(text),
+    }
+}
+
