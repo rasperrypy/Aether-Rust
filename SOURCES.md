@@ -27,6 +27,13 @@ and from live captures, not from memory. This file records what was used and how
   sulfur_cube_archetype, dimension_type, damage_type, banner_pattern, enchantment, jukebox_song,
   instrument, test_environment, test_instance, dialog, world_clock, timeline,
   decorated_pot_pattern, block_transformer, worldgen/block_state_provider.
+- **Worldgen reference data (research only, not embedded)**: the official 26.3 server jar
+  (SHA-1 `33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c`) contains the overworld noise settings
+  (`min_y = -64`, `height = 384`, `sea_level = 63`), the biome list, material rules and the
+  ore/vegetation layout. The default generator in `crates/world/src/worldgen.rs` uses these as a
+  reference for its biome set, height bands, strata, ore distribution and vegetation, but is an
+  independent Perlin-noise implementation and not a port of the vanilla density functions; no
+  extracted vanilla worldgen JSON is shipped in the repository.
 - **Other configuration and play payloads** (`data/minecraft-26.3/payloads/`):
   `update_tags.bin`, `update_recipes.bin`, `recipe_book_settings.bin`, `recipe_book_add.bin`
   (without id) and `update_advancements.bin` (keeps its `85 01` id prefix, i.e. packet id 133).

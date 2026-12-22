@@ -17,14 +17,14 @@ server behind it.
 | Compression (zlib, threshold from config) | Working |
 | Configuration state replay (32 registries, tags, recipes, advancements, commands) | Working; 32 registry payloads are byte-identical to the official 26.3 data |
 | Play entry sequence (login, position, abilities, attributes, time, weather, border, chunks, light) | Working; flat chunk packets are byte-identical to vanilla 26.3 captures |
-| World generators: flat superflat and seeded `default` terrain (hills, water, sand shores, oak/birch trees, ore veins, noise caves, grass and flowers) | Working (simplified rules, see limitations) |
+| World generators: flat superflat and a seeded `default` multi-biome overworld (44 biomes across climate zones, oceans/rivers/beaches, mountains and peaks, biome surface layers, deepslate, caves with lava, ore bands, biome trees and plants, ice) | Working (vanilla-style rules; not Mojang's noise router, so seeds differ from vanilla; see limitations) |
 | Block placing, breaking, drops, gravity blocks, simplified water flow, plant support | Working (simplified, see limitations) |
 | Passive mobs: cow, pig, sheep, chicken, rabbit (natural spawn, wandering AI, melee combat, drops) | Working (simplified; not saved to disk) |
 | Survival mechanics: fall/void/starvation damage, natural regeneration, death, respawn, dropped item entities with pickup, player melee, PvP rule | Working (simplified, see limitations) |
 | Persistent state: Anvil regions, `level.dat` (time, spawn, game rules, weather state and timer), player `.dat`, `access.json` (ops, whitelist, bans) | Working; persistence checks in integration tests, access-file loading in a unit test |
 | Commands (27), console (`stop`, `save`, `list`, `metrics`, `say`), contextual tab completion | Working subset |
 | Multiple players (visibility, tab list, chat, `/say`) | Working |
-| Hostile mobs, breeding, nether/end, structures, biomes beyond plains, redstone, lava flow, block entities, inventory windows, crafting, lighting updates | **Not implemented** |
+| Hostile mobs, breeding, nether/end, structures, ravines, full aquifers, vanilla-identical seeds, redstone, lava flow, block entities, inventory windows, crafting, lighting updates | **Not implemented** |
 
 **Important:** the official vanilla 26.3 client was **not** launched against this server in the
 build environment. Compatibility is supported by (a) official 26.3 data-generator reports,
@@ -97,7 +97,7 @@ player names and the selectors `@s`, `@p`, `@a` and `@r`. `/summon` supports the
 | `crates/tick` | 20 TPS timer |
 | `crates/network` | Frame encoding/decoding, compression layer, encryption, legacy ping |
 | `crates/storage` | Gzip NBT, Anvil region reader/writer, `level.dat`, player data paths |
-| `crates/world` | Flat and terrain generators, column helpers, network chunk/light encoder, chunk NBT |
+| `crates/world` | Flat and multi-biome terrain generators (`worldgen.rs`), biome column helpers, network chunk/light encoder, chunk NBT |
 | `crates/server` | Connection tasks, authoritative core loop, commands, passive mob definitions, event loop, binary |
 | `tools/protocol-generator` | Regenerates `crates/protocol/src/ids.rs` from `packets.json` |
 | `tools/registry-generator` | Regenerates the TSV lookup tables from `registries.json` |
@@ -119,7 +119,8 @@ legacy ping, wrong protocol version refusal, offline login, configuration replay
 byte-for-byte with the embedded official payloads, chunk decoding (including fluid counts), chat,
 commands, permissions, tab completion, block place/break, `/stop`, persistence of blocks and
 inventory across a restart, seeded terrain chunks, `/setblock`, `/fill`, `/kill`, `/msg`, dropped-item
-pickup, respawn, chunk unloading (`ForgetLevelChunk`), natural passive mob spawning, `/summon`,
+pickup, respawn, chunk unloading (`ForgetLevelChunk`), multi-biome terrain chunks (valid biome ids and
+fluid counts), natural passive mob spawning, `/summon`,
 mob melee combat and drops, weather broadcast and join sync, timed weather clear, game rules,
 `keepInventory`, selectors, `/tp` with relative coordinates, access-list file contents, rules and
 weather restored across a restart, sand gravity (including sinking through water) and water spread.

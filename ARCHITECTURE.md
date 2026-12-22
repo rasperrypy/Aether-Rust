@@ -114,7 +114,9 @@ These were established from official reports and live captures (see `SOURCES.md`
   bits-per-entry and entry count: `bits == 0` stores a single global value (`VarInt`), `bits <= 8`
   stores a palette followed by `ceil(entries / (64 / bits))` big-endian longs, and higher bit widths
   store global ids directly.
-- **Biome containers** follow the block-state container of each section with 64 entries.
+- **Biome containers** follow the block-state container of each section with 64 entries
+  (`y4 * 16 + z4 * 4 + x4`): a single VarInt id (bits 0) when the section has one biome, or a
+  palette and packed longs sized `ceil(64 / (64 / bits))` when biomes differ.
 - **Heightmaps**: values are `y - min_y + 1`; the flat world uses nine bits per entry (37 longs) and
   the first long is `0x0100804020100804`.
 - **Light data**: all four masks are byte arrays encoded as `VarInt byte_count` followed by bytes
@@ -134,10 +136,18 @@ These were established from official reports and live captures (see `SOURCES.md`
 
 The flat chunk packet for chunk `(0, 0)` and `(-1, -1)` is byte-identical to the vanilla 26.3
 captures (`aether-world` test `flat_chunk_packet_matches_vanilla_capture`). The `default`
-`level_type` uses a deterministic value-noise heightmap (y = 60..88, sea level 63, bedrock at -64,
-sand shores, oak and birch trees inside the chunk, ore veins, 3D-noise caves under dry land, and
-short grass, poppies and dandelions), heightmaps from the real top non-air block, and per-section
-static sky light arrays; the flat path keeps the exact captured light bytes.
+`level_type` is implemented in `crates/world/src/worldgen.rs`: climate noises (continentalness,
+erosion, temperature, humidity, weirdness, rivers) select 44 overworld biomes per column; a
+height field (about y = 20..220) builds biome surface layers over stone with deepslate below
+y = 0 and bedrock at y = -64; cell-interpolated 3D noise carves cheese caves and spaghetti
+tunnels (lava below y = -54, water in caves under oceans); ores follow vanilla-like vein
+counts, sizes and triangular height bands with deepslate variants below y = 0; trees, giant
+mushrooms, cacti, flowers, grass, ferns, dead bushes, seagrass and ice are placed per biome.
+Biomes are kept per 4×4×4 cell (`Chunk::biomes`, 64 cells per section), sent in the section
+biome containers (single value when uniform, otherwise palette plus packed indices) and stored
+in Anvil NBT as `biomes` palette and data. Heightmaps come from the real top non-air block and
+light is static per-section sky light. This generator is not Mojang's noise router, so seeds do
+not match vanilla. The flat path keeps the exact captured light bytes and plains biome.
 
 ## Data embedding
 

@@ -22,9 +22,9 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | Feature | Status | Evidence |
 | --- | --- | --- |
 | Flat superflat generator and chunk encoder | Implemented, tested | `flat_chunk_packet_matches_vanilla_capture` in `aether-world`; existing integration tests |
-| Seeded `default` terrain (hills, sea level, sand shores, water, bedrock, oak/birch trees, ore veins, noise caves, grass/flowers) | Implemented, tested | `terrain_generator_has_ores_caves_and_vegetation` in `aether-world`; integration test decodes generated chunks and checks fluid counts |
-| Chunk network encoding (sections, biome containers, heightmaps, light) | Implemented, tested | Decoder in integration tests reads real chunks; round-trip unit tests |
-| Chunk load/save (Anvil region, palette and direct state storage) | Implemented, tested | Integration tests restart and verify block edits; `aether-world`/`aether-storage` unit tests |
+| Seeded `default` multi-biome overworld (44 biomes from climate fields, oceans/rivers/beaches, mountains, biome surface layers, deepslate, bedrock, caves with lava, ore bands, trees and ground cover, ice) | Implemented, vanilla-style rules, tested | Tests in `aether-world`: `terrain_generator_produces_ground_water_and_valid_packet`, `terrain_generator_has_biomes_ores_caves_and_vegetation`, `terrain_biomes_cover_multiple_climates`, `terrain_chunk_biomes_match_network_and_disk`; integration tests decode terrain chunks, valid biome ids and fluid counts |
+| Chunk network encoding (sections, 4×4×4 biome containers, heightmaps, light) | Implemented, tested | Decoder in integration tests reads real chunks and biome palettes; round-trip unit tests |
+| Chunk load/save (Anvil region, palette and direct state storage, biome palette/data) | Implemented, tested | Integration tests restart and verify block edits; `aether-world`/`aether-storage` unit tests including biome NBT roundtrip |
 | Chunk unload from memory + `ForgetLevelChunk` | Implemented, tested | Integration test `terrain_survival_items_death_commands_and_unload` |
 | View chunks kept in memory (clean generated chunks, dirty chunks saved before eviction) | Implemented, simplified | Code inspection; mob/AI queries in the gameplay integration test rely on it without regenerate storms |
 | Block place/break, block update broadcasts | Implemented, tested | Integration tests; block drops in survival |
@@ -34,7 +34,7 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | Water spread (source spreads up to 7 blocks, falls straight down) | Implemented, simplified, tested | Integration test checks horizontal and falling water levels |
 | Plant support (short grass, poppies, dandelions, saplings pop off) | Implemented, simplified | Code inspection only |
 | Block entities, containers, redstone, lava flow, light updates, block ticks beyond gravity/water/plants | **Not implemented** | See `KNOWN_LIMITATIONS.md` |
-| Structures, nether, end, other biomes, vanilla-compatible seed generation | **Not implemented** | Only plains overworld with noise terrain |
+| Structures, ravines, full aquifers, nether, end, vanilla noise-router parity and seed compatibility | **Not implemented** | Overworld only; generator is Aether's own noise implementation (see `KNOWN_LIMITATIONS.md`) |
 
 ## Entities and gameplay
 

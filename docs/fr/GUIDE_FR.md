@@ -11,9 +11,10 @@ Paper, Spigot ou Fabric.
 - **Fonctionne et est testé** : ping de liste des serveurs (moderne et legacy 0xFE), refus des
   mauvaises versions de protocole, connexion hors-ligne (`OfflinePlayer:<pseudo>`), compression
   zlib, rejeu complet de la configuration 26.3 (32 registres officiels, tags, recettes,
-  advancements, arbre de commandes), entrée en jeu, monde superflat ou terrain aléatoire
-  (`level_type = "default"` : collines, eau, sable, chênes et bouleaux, minerais, grottes,
-  herbe et fleurs), placement et casse de blocs, chute des blocs de gravité (sable, gravier,
+  advancements, arbre de commandes), entrée en jeu, monde superflat ou monde multi-biomes
+  (`level_type = "default"` : 44 biomes selon des champs climatiques, océans, plages, rivières,
+  montagnes, surfaces par biome, deepslate sous y = 0, grottes et lave, minerais par bandes,
+  arbres et plantes par biome, glace), placement et casse de blocs, chute des blocs de gravité (sable, gravier,
   béton en poudre), écoulement d'eau simplifié, 27 commandes, plusieurs joueurs, créatures
   passives (vache, cochon, mouton, poule, lapin : apparition naturelle, errance, combat au corps
   à corps, butin), météo (pluie/orage temporisés), règles de jeu (`doDaylightCycle`,
@@ -26,7 +27,8 @@ Paper, Spigot ou Fabric.
 - **Implémenté mais non vérifié de bout en bout** : le mode en ligne (RSA-1024, AES-128/CFB8,
   vérification `hasJoined` via HTTPS). Testé uniquement par tests unitaires.
 - **Non implémenté** : créatures hostiles, reproduction/apprivoisement, nether/end, structures,
-  autres biomes, lumière dynamique, blocs fonctionnels et entités de bloc (coffres, fourneaux,
+  ravines, aquifères complets, génération identique à la vanilla pour une même graine, lumière
+  dynamique, blocs fonctionnels et entités de bloc (coffres, fourneaux,
   panneaux…), physique et collisions complètes des joueurs, armure/effets/knockback, fenêtres
   d'inventaire et artisanat, redstone, écoulement de la lave, mise à jour de lumière, ticks de
   blocs autres que gravité/eau/plantes, sauvegarde des créatures et objets au sol, chat signé,
@@ -93,7 +95,7 @@ Les tests d'intégration (`crates/server/tests/protocol_integration.rs`) lancent
 serveur sur un port local libre et vérifient tout le parcours : statut, legacy ping, mauvaise
 version, connexion, configuration identique aux données officielles, décodage des chunks, chat,
 commandes, permissions, complétion, placement/casse de blocs, `/stop` puis redémarrage avec
-vérification de la persistance du bloc et de l'inventaire, terrain aléatoire, `/setblock`,
+vérification de la persistance du bloc et de l'inventaire, terrain multi-biomes, `/setblock`,
 `/fill`, `/kill`, `/msg`, ramassage d'objets, réapparition, déchargement des chunks, apparition
 naturelle de créatures passives, `/summon`, combat et butin, météo et synchronisation à la
 connexion, règles de jeu, `keepInventory`, sélecteurs, `/tp` avec coordonnées relatives,
@@ -102,9 +104,12 @@ redémarrage, gravité du sable (y compris à travers l'eau) et écoulement de l
 
 ## Limites principales
 
-- Deux générateurs (`flat` ou `default`), biome plains uniquement, pas de nether ni d'end ; les
-  graines ne sont pas compatibles avec la génération vanilla. Minerais, grottes et végétation
-  sont déterministes mais simplifiés (pas de deepslate, de ravines, d'aquifères ni de structures).
+- Deux générateurs (`flat` ou `default`). `default` est un Overworld à 44 biomes inspiré de la
+  vanilla 26.3 (climats, océans, plages, rivières, montagnes, surfaces par biome, deepslate sous
+  y = 0, grottes avec lave, minerais par bandes, arbres et plantes par biome). Ce n'est pas le
+  noise router de Mojang : une même graine ne donne pas le même monde que la vanilla. Pas de
+  structures, de ravines, d'aquifères complets ni de nether/end ; arbres et plantes sont limités
+  à leur chunk.
 - Lumière statique calculée à l'envoi du chunk ; pas de lumière de bloc, pas de mise à jour lors
   du placement/casse, pas de blocs fonctionnels.
 - Casse de bloc instantanée ; en survie le bloc lâche un objet ramassable selon une table de

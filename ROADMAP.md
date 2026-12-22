@@ -25,8 +25,12 @@ simplifications listed in `KNOWN_LIMITATIONS.md`; **Planned** = not implemented.
 
 ## Phase 4 — World and gameplay expansion (Current, Done with simplifications)
 
-- Worldgen: ore veins (coal, iron, copper, gold, redstone, lapis, diamond, emerald), 3D-noise
-  caves, oak and birch trees, short grass, poppies and dandelions.
+- Multi-biome overworld generator modelled on vanilla 26.3: 44 biomes from climate fields
+  (oceans, rivers, beaches, plains, forests, taiga, snowy lands, desert, savanna, badlands,
+  jungles, swamp, cherry grove, meadow, mushroom fields, mountains and peaks), biome surface
+  layers with deepslate below y = 0, noise caves with lava below y = -54, ore bands with
+  deepslate variants, stone blobs, biome trees (oak, birch, spruce, dark oak, acacia, jungle,
+  cherry, swamp oak), giant mushrooms, cactus, flowers, ferns, dead bushes, seagrass and ice.
 - Passive mobs (cow, pig, sheep, chicken, rabbit): natural spawning near players (config and
   gamerule gated), wandering AI, melee combat, drops, join visibility.
 - Gravity blocks (sand, red sand, gravel, concrete powder), simplified water flow, plant support.
@@ -49,8 +53,8 @@ simplifications listed in `KNOWN_LIMITATIONS.md`; **Planned** = not implemented.
    knockback, despawn rules, saving mobs and item entities to chunk NBT.
 5. **Redstone and mechanical blocks**, scheduled block/fluid ticks, lava flow, water source
    regeneration and drying.
-6. **More worldgen and dimensions**: biomes beyond plains, structures, nether and end with
-   dimension switching, vanilla-compatible seed generation.
+6. **More worldgen and dimensions**: structures, ravines and full aquifers, full vanilla
+   noise-router parity so seeds match vanilla, nether and end with dimension switching.
 7. **Operations and scale**: live config reload, RCON or HTTP metrics, chunk encoding cache,
    chunk batch flow control, permission groups, load testing, CI, Linux/macOS validation.
 
