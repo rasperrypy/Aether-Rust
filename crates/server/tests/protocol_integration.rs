@@ -1503,38 +1503,41 @@ async fn mobs_water_weather_gamerules_and_argument_completion() {
     assert!(text.contains("already on the whitelist"), "duplicate whitelist add: {}", text);
 
     // ---- Gravity: sand falls to the ground ----
-    // Column (32, 32) is local (0, 0) of its chunk, so no tree leaves can reach it.
+    // Use the landing surface of the column (highest solid or passable block + 1).
     let (sand_x, sand_z) = (32, 32);
-    let ground = aether_world::terrain_height(12345, sand_x, sand_z);
+    let ground = aether_world::terrain_landing_y(12345, sand_x, sand_z);
+    let sand_start_y = ground + 12;
     let sand_state = data::block_default("minecraft:sand").unwrap() as i32;
     alice.skipped.clear();
-    alice.command(&format!("setblock {} 100 {} sand", sand_x, sand_z)).await;
-    let (mut saw_sand_at_100, mut sand_landed) = (false, false);
+    alice.command(&format!("setblock {} {} {} sand", sand_x, sand_start_y, sand_z)).await;
+    let (mut saw_sand_at_start, mut sand_landed) = (false, false);
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline && !sand_landed {
         let remaining = deadline.saturating_duration_since(Instant::now());
         let Some((id, body)) = alice.next_raw(remaining.as_millis().min(500) as u64).await else { continue };
         if id == ids::play_clientbound::BLOCK_UPDATE {
             let (pos, state) = block_update_info(&body);
-            if pos == (sand_x, 100, sand_z) && state == sand_state {
-                saw_sand_at_100 = true;
+            if pos == (sand_x, sand_start_y, sand_z) && state == sand_state {
+                saw_sand_at_start = true;
             }
-            if pos == (sand_x, ground + 1, sand_z) && state == sand_state {
+            if pos == (sand_x, ground, sand_z) && state == sand_state {
                 sand_landed = true;
                 break;
             }
         }
         alice.skipped.push((id, body));
     }
-    assert!(saw_sand_at_100, "setblock sand at y=100 should broadcast");
-    assert!(sand_landed, "sand should fall to the ground at y={}", ground + 1);
+    assert!(saw_sand_at_start, "setblock sand at y={} should broadcast", sand_start_y);
+    assert!(sand_landed, "sand should fall to the ground at y={}", ground);
 
     // ---- Gravity blocks sink through water instead of resting on it ----
     let (sink_x, sink_z) = (16, 16);
-    let sink_ground = aether_world::terrain_height(12345, sink_x, sink_z);
+    let sink_ground = aether_world::terrain_landing_y(12345, sink_x, sink_z);
+    let sink_water_y = sink_ground + 6;
+    let sink_sand_y = sink_ground + 7;
     alice.skipped.clear();
-    alice.command(&format!("setblock {} 110 {} water", sink_x, sink_z)).await;
-    alice.command(&format!("setblock {} 111 {} sand", sink_x, sink_z)).await;
+    alice.command(&format!("setblock {} {} {} water", sink_x, sink_water_y, sink_z)).await;
+    alice.command(&format!("setblock {} {} {} sand", sink_x, sink_sand_y, sink_z)).await;
     let mut sank = false;
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline && !sank {
@@ -1542,21 +1545,22 @@ async fn mobs_water_weather_gamerules_and_argument_completion() {
         let Some((id, body)) = alice.next_raw(remaining.as_millis().min(500) as u64).await else { continue };
         if id == ids::play_clientbound::BLOCK_UPDATE {
             let (pos, state) = block_update_info(&body);
-            if pos == (sink_x, sink_ground + 1, sink_z) && state == sand_state {
+            if pos == (sink_x, sink_ground, sink_z) && state == sand_state {
                 sank = true;
                 break;
             }
         }
         alice.skipped.push((id, body));
     }
-    assert!(sank, "sand should sink through water to y={}", sink_ground + 1);
+    assert!(sank, "sand should sink through water to y={}", sink_ground);
 
     // ---- Water: source spreads sideways and falls straight down ----
     let water_source = data::block_default("minecraft:water").unwrap() as i32;
     let water_level_1 = data::block_state("minecraft:water", &[("level", "1")]).unwrap() as i32;
     let water_falling = data::block_state("minecraft:water", &[("level", "8")]).unwrap() as i32;
+    let water_y = 280;
     alice.skipped.clear();
-    alice.command("setblock 10 130 10 water").await;
+    alice.command(&format!("setblock 10 {} 10 water", water_y)).await;
     let (mut saw_source, mut saw_side, mut saw_fall) = (false, false, false);
     let deadline = Instant::now() + Duration::from_secs(4);
     while Instant::now() < deadline && !(saw_source && saw_side && saw_fall) {
@@ -1564,13 +1568,13 @@ async fn mobs_water_weather_gamerules_and_argument_completion() {
         let Some((id, body)) = alice.next_raw(remaining.as_millis().min(300) as u64).await else { continue };
         if id == ids::play_clientbound::BLOCK_UPDATE {
             let (pos, state) = block_update_info(&body);
-            if pos == (10, 130, 10) && state == water_source {
+            if pos == (10, water_y, 10) && state == water_source {
                 saw_source = true;
             }
-            if pos == (11, 130, 10) && state == water_level_1 {
+            if pos == (11, water_y, 10) && state == water_level_1 {
                 saw_side = true;
             }
-            if pos == (10, 129, 10) && state == water_falling {
+            if pos == (10, water_y - 1, 10) && state == water_falling {
                 saw_fall = true;
             }
         }
