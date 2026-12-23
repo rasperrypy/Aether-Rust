@@ -887,7 +887,7 @@ mod tests {
     use crate::vanilla::rng::worldgen_root;
 
     fn normal_noise(name: &str) -> NoiseStack {
-        let mut root = worldgen_root(12345);
+        let root = worldgen_root(12345);
         let mut random = root.from_hash_of(&format!("minecraft:{name}"));
         let value = data::parse(data::noise_json(name).expect("embedded noise"));
         NormalNoise::new(parse_normal_noise_parameters(&value)).create(&mut random)
@@ -910,10 +910,10 @@ mod tests {
 
     #[test]
     fn blended_noise_is_deterministic_and_position_dependent() {
-        let mut root = worldgen_root(12345);
+        let root = worldgen_root(12345);
         let mut random = root.from_hash_of("minecraft:terrain");
         let a = BlendedNoise::new(0.25, 0.125, 80.0, 160.0, 8.0, &mut random);
-        let mut root = worldgen_root(12345);
+        let root = worldgen_root(12345);
         let mut random = root.from_hash_of("minecraft:terrain");
         let b = BlendedNoise::new(0.25, 0.125, 80.0, 160.0, 8.0, &mut random);
         let points = [(1.5, 70.25, -3.75), (0.0, 0.0, 0.0), (-123.25, -40.5, 987.125)];
