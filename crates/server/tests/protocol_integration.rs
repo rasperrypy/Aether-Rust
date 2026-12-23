@@ -1807,8 +1807,10 @@ async fn containers_crafting_chest_furnace_and_persistence() {
     alice.skipped.clear();
     alice.command("give furnace 1").await;
     let c = alice.wait_content(0, 5000).await;
-    assert_eq!(c.slots[37], (data::item_id("minecraft:furnace").unwrap(), 1), "furnace in hotbar slot 1: {:?}", &c.slots[36..40]);
-    assert_eq!(c.slots[38], (0, 0));
+    assert_eq!(c.slots[36], (data::item_id("minecraft:furnace").unwrap(), 1), "furnace in hotbar slot 0: {:?}", &c.slots[36..40]);
+    let mut w = Writer::new();
+    w.write_i16(0); // select hotbar slot 0 (furnace)
+    alice.send(ids::play_serverbound::SET_CARRIED_ITEM, &w.into_inner()).await;
     alice.skipped.clear();
     alice.use_item_on(3, -61, 2, 1, 31).await;
     let update = alice.wait_for(ids::play_clientbound::BLOCK_UPDATE, 5000).await.expect("furnace place");
@@ -1822,18 +1824,18 @@ async fn containers_crafting_chest_furnace_and_persistence() {
     let _title = r.read_nbt().unwrap();
     let c = alice.wait_content(1, 5000).await;
     assert_eq!(c.slots.len(), 39, "furnace menu slots");
-    // Give raw iron (hotbar 1 -> window 31) and coal (hotbar 2 -> window 32).
+    // Give raw iron (hotbar 0 -> window 30) and coal (hotbar 1 -> window 31).
     alice.command("give raw_iron 1").await;
     let _ = alice.wait_content(0, 5000).await;
     alice.command("give coal 1").await;
     let _ = alice.wait_content(0, 5000).await;
-    alice.container_click(1, 0, 31, 0, 0).await;
+    alice.container_click(1, 0, 30, 0, 0).await;
     let c = alice.wait_content(1, 5000).await;
     assert_eq!(c.carried, (raw_iron, 1));
     alice.container_click(1, c.state, 0, 0, 0).await;
     let c = alice.wait_content(1, 5000).await;
     assert_eq!(c.slots[0], (raw_iron, 1), "input slot accepts raw iron");
-    alice.container_click(1, c.state, 32, 0, 0).await;
+    alice.container_click(1, c.state, 31, 0, 0).await;
     let c = alice.wait_content(1, 5000).await;
     assert_eq!(c.carried, (coal, 1));
     alice.container_click(1, c.state, 1, 0, 0).await;
