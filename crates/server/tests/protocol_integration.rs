@@ -1942,3 +1942,186 @@ async fn containers_crafting_chest_furnace_and_persistence() {
     assert!(status.success());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+async fn wait_block_update(
+    client: &mut Client,
+    timeout_ms: u64,
+    pred: impl Fn((i32, i32, i32), i32) -> bool,
+) -> Option<((i32, i32, i32), i32)> {
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return None;
+        }
+        let (id, body) = match client.next_raw(remaining.as_millis().min(200) as u64).await {
+            Some(pair) => pair,
+            None => continue,
+        };
+        if id == ids::play_clientbound::BLOCK_UPDATE {
+            let (pos, state) = block_update_info(&body);
+            if pred(pos, state) {
+                return Some((pos, state));
+            }
+        }
+        client.skipped.push((id, body));
+    }
+}
+
+fn wire_state(power: u8, north: &str, south: &str, east: &str, west: &str) -> i32 {
+    let power = power.to_string();
+    data::block_state(
+        "minecraft:redstone_wire",
+        &[("north", north), ("south", south), ("east", east), ("west", west), ("power", power.as_str())],
+    )
+    .unwrap() as i32
+}
+
+fn water_state(level: u8) -> i32 {
+    let level = level.to_string();
+    data::block_state("minecraft:water", &[("level", level.as_str())]).unwrap() as i32
+}
+
+#[tokio::test]
+async fn fluids_and_redstone_lite() {
+    let dir = temp_dir("fluids");
+    let port = free_port();
+    let world = dir.join("world");
+    let config = write_config(&dir, port, &world, &["Tester"]);
+    let mut server = spawn_server(&dir, config);
+    assert!(wait_for_port(port).await, "server did not start: {}", log_tail(&server));
+
+    let mut alice = Client::join(port, "Tester").await;
+    alice.move_to(0.5, -60.0, 0.5).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    alice.skipped.clear();
+
+    // ---- Redstone: wire from a redstone block powers a lamp ----
+    let lamp_lit = data::block_state("minecraft:redstone_lamp", &[("lit", "true")]).unwrap() as i32;
+    let lamp_unlit = data::block_state("minecraft:redstone_lamp", &[("lit", "false")]).unwrap() as i32;
+    let obsidian = data::block_default("minecraft:obsidian").unwrap() as i32;
+    alice.command("setblock 1 -60 0 redstone_wire").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 0) && s == wire_state(0, "none", "none", "none", "none")).await;
+    assert!(got.is_some(), "wire placed unpowered; log: {}", log_tail(&server));
+    alice.command("setblock 2 -60 0 redstone_wire").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 0) && s == wire_state(0, "none", "none", "side", "none")).await;
+    assert!(got.is_some(), "wire connects to adjacent wire");
+    alice.command("setblock 3 -60 0 redstone_lamp").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| {
+        p == (2, -60, 0) && s == wire_state(0, "none", "none", "side", "side")
+    })
+    .await;
+    assert!(got.is_some(), "wire connects to lamp");
+    alice.skipped.clear();
+    alice.command("setblock 0 -60 0 redstone_block").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 0) && s == wire_state(15, "none", "none", "side", "side")).await;
+    assert!(got.is_some(), "wire next to redstone block gets power 15: {:?}", alice.skipped);
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 0) && s == wire_state(14, "none", "none", "side", "side")).await;
+    assert!(got.is_some(), "second wire gets power 14");
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (3, -60, 0) && s == lamp_lit).await;
+    assert!(got.is_some(), "lamp lights up from powered wire");
+    alice.command("setblock 0 -60 0 air").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 0) && s == wire_state(0, "none", "none", "side", "none")).await;
+    assert!(got.is_some(), "removing the source unpowers the wire");
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (3, -60, 0) && s == lamp_unlit).await;
+    assert!(got.is_some(), "lamp turns off without power");
+
+    // ---- Lever toggling ----
+    alice.command("setblock 0 -60 1 lever").await;
+    let _ = wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 1) && s == data::block_default("minecraft:lever").unwrap() as i32).await;
+    alice.command("setblock 1 -60 1 redstone_wire").await;
+    let _ = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(0, "none", "none", "none", "side")).await;
+    alice.command("setblock 2 -60 1 redstone_lamp").await;
+    let _ = wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 1) && s == lamp_unlit).await;
+    alice.skipped.clear();
+    alice.use_item_on(0, -60, 1, 1, 71).await;
+    let lever_on = data::block_state("minecraft:lever", &[("face", "floor"), ("facing", "north"), ("powered", "true")]).unwrap() as i32;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 1) && s == lever_on).await;
+    assert!(got.is_some(), "lever toggles on");
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(15, "none", "none", "side", "side")).await;
+    assert!(got.is_some(), "powered lever powers wire");
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 1) && s == lamp_lit).await;
+    assert!(got.is_some(), "powered lever lights lamp");
+    alice.use_item_on(0, -60, 1, 1, 73).await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(0, "none", "none", "side", "side")).await;
+    assert!(got.is_some(), "toggling lever off unpowers wire");
+
+    // ---- Water spread, drying and infinite source ----
+    alice.skipped.clear();
+    alice.command("setblock 5 -60 5 water[level=0]").await;
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let mut reached_far = false;
+    while Instant::now() < deadline && !reached_far {
+        if let Some(((px, _, pz), state)) = wait_block_update(&mut alice, 1000, |p, s| {
+            p == (12, -60, 5) && s == water_state(7)
+        })
+        .await
+        {
+            reached_far = px == 12 && pz == 5;
+        }
+    }
+    assert!(reached_far, "water flows 7 blocks; log: {}", log_tail(&server));
+    // White-box: no water may appear at distance 8.
+    let drain = Instant::now() + Duration::from_millis(700);
+    while Instant::now() < drain {
+        let remaining = drain.saturating_duration_since(Instant::now());
+        if let Some((id, body)) = alice.next_raw(remaining.as_millis().min(150) as u64).await {
+            alice.skipped.push((id, body));
+        }
+    }
+    assert!(
+        !alice.skipped.iter().any(|(id, body)| *id == ids::play_clientbound::BLOCK_UPDATE && matches!(block_update_info(body), ((13, -60, 5), s) if aether_data::block_name(s as u32) == Some("minecraft:water"))),
+        "water must not flow more than 7 blocks"
+    );
+    // Remove the source: the first flowing block dries up.
+    alice.command("setblock 5 -60 5 air").await;
+    let got = wait_block_update(&mut alice, 8000, |p, s| p == (6, -60, 5) && s == 0).await;
+    assert!(got.is_some(), "flowing water dries up after its source is removed");
+    // Two sources with one gap and solid ground under it create a new source.
+    alice.command("setblock 8 -60 8 water[level=0]").await;
+    alice.command("setblock 10 -60 8 water[level=0]").await;
+    let got = wait_block_update(&mut alice, 6000, |p, s| p == (9, -60, 8) && s == water_state(0)).await;
+    assert!(got.is_some(), "two adjacent sources regenerate a source between them");
+
+    // ---- Lava spreads at most 3 blocks and hardens next to water ----
+    alice.skipped.clear();
+    alice.command("setblock -6 -60 5 lava[level=0]").await;
+    let got = wait_block_update(&mut alice, 9000, |p, s| {
+        p == (-3, -60, 5)
+            && data::block_state_info(s as u32)
+                .map(|(name, props)| name == "minecraft:lava" && props == "level=3")
+                .unwrap_or(false)
+    })
+    .await;
+    assert!(got.is_some(), "lava flows three blocks; log: {}", log_tail(&server));
+    let drain = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < drain {
+        let remaining = drain.saturating_duration_since(Instant::now());
+        if let Some((id, body)) = alice.next_raw(remaining.as_millis().min(200) as u64).await {
+            alice.skipped.push((id, body));
+        }
+    }
+    assert!(
+        !alice.skipped.iter().any(|(id, body)| *id == ids::play_clientbound::BLOCK_UPDATE && matches!(block_update_info(body), ((x, y, z), s) if x == -2 && y == -60 && z == 5 && aether_data::block_name(s as u32) == Some("minecraft:lava"))),
+        "lava must not spread past three blocks"
+    );
+    // A water source next to a lava source turns the lava into obsidian.
+    alice.skipped.clear();
+    alice.command("setblock -7 -60 5 water[level=0]").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (-6, -60, 5) && s == obsidian).await;
+    assert!(got.is_some(), "water flowing into a lava source makes obsidian");
+    // Water above a lava source also hardens it.
+    alice.skipped.clear();
+    alice.command("setblock 6 -60 11 lava[level=0]").await;
+    let _ = wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 11) && aether_data::block_name(s as u32) == Some("minecraft:lava")).await;
+    alice.command("setblock 6 -59 11 water[level=0]").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 11) && s == obsidian).await;
+    assert!(got.is_some(), "water falling onto a lava source makes obsidian");
+
+    alice.skipped.clear();
+    alice.command("stop").await;
+    let _ = alice.wait_for(ids::play_clientbound::DISCONNECT, 8000).await.expect("disconnect on stop");
+    let status = server.stop_and_wait(Duration::from_secs(10)).expect("server exits");
+    assert!(status.success());
+    let _ = std::fs::remove_dir_all(&dir);
+}
