@@ -355,6 +355,53 @@ impl Client {
         self.send(ids::play_serverbound::USE_ITEM_ON, &w.into_inner()).await;
     }
 
+    async fn container_click(&mut self, window_id: i32, state_id: i32, slot: i16, button: i8, mode: i32) {
+        let mut w = Writer::new();
+        w.write_varint(window_id);
+        w.write_varint(state_id);
+        w.write_i16(slot);
+        w.write_i8(button);
+        w.write_varint(mode);
+        w.write_varint(0); // no changed slots
+        w.write_varint(0); // empty carried slot
+        self.send(ids::play_serverbound::CONTAINER_CLICK, &w.into_inner()).await;
+    }
+
+    async fn close_container(&mut self, window_id: i32) {
+        let mut w = Writer::new();
+        w.write_varint(window_id);
+        self.send(ids::play_serverbound::CONTAINER_CLOSE, &w.into_inner()).await;
+    }
+
+    /// Waits for `container_set_content` of a window (stale content packets
+    /// for other windows stay in `skipped`).
+    async fn wait_content(&mut self, window_id: i32, timeout_ms: u64) -> MenuContent {
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        loop {
+            if let Some(pos) = self.skipped.iter().position(|(id, body)| {
+                *id == ids::play_clientbound::CONTAINER_SET_CONTENT && {
+                    let mut r = Reader::new(body);
+                    r.read_varint().ok() == Some(window_id)
+                }
+            }) {
+                let (_, body) = self.skipped.remove(pos);
+                return parse_menu_content(&body);
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                panic!("timeout waiting for container content of window {}", window_id);
+            }
+            let (id, body) = self.next_raw(remaining.as_millis() as u64).await.expect("packet while waiting for menu");
+            if id == ids::play_clientbound::CONTAINER_SET_CONTENT {
+                let mut r = Reader::new(&body);
+                if r.read_varint().ok() == Some(window_id) {
+                    return parse_menu_content(&body);
+                }
+            }
+            self.skipped.push((id, body));
+        }
+    }
+
     async fn dig(&mut self, x: i32, y: i32, z: i32, status: i32, sequence: i32) {
         let mut w = Writer::new();
         w.write_varint(status);
@@ -472,6 +519,34 @@ fn block_update_info(body: &[u8]) -> ((i32, i32, i32), i32) {
 fn game_event_info(body: &[u8]) -> (u8, f32) {
     let mut r = Reader::new(body);
     (r.read_u8().unwrap(), r.read_f32().unwrap())
+}
+
+struct MenuContent {
+    state: i32,
+    slots: Vec<(i32, i32)>,
+    carried: (i32, i32),
+}
+
+fn parse_slot(r: &mut Reader) -> (i32, i32) {
+    let count = r.read_varint().unwrap();
+    if count <= 0 {
+        return (0, 0);
+    }
+    let item = r.read_varint().unwrap();
+    let _added = r.read_varint().unwrap();
+    let _removed = r.read_varint().unwrap();
+    (item, count)
+}
+
+fn parse_menu_content(body: &[u8]) -> MenuContent {
+    let mut r = Reader::new(body);
+    let _window = r.read_varint().unwrap();
+    let state = r.read_varint().unwrap();
+    let n = r.read_varint().unwrap() as usize;
+    let slots = (0..n).map(|_| parse_slot(&mut r)).collect();
+    let carried = parse_slot(&mut r);
+    assert!(r.is_empty(), "trailing bytes in container content");
+    MenuContent { state, slots, carried }
 }
 
 // ---------------------------------------------------------------------------
