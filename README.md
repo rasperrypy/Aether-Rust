@@ -11,16 +11,19 @@
 
 > Projet indépendant, non affilié à Mojang Studios ni à Microsoft.
 
-## 📊 Rust vs Java
+## 📊 Performance (mesurée)
 
-![Rust vs Java](https://quickchart.io/chart?w=640&h=360&c=%7B%22type%22%3A%20%22bar%22%2C%20%22data%22%3A%20%7B%22labels%22%3A%20%5B%22Aether%20Server%20%28Rust%29%22%2C%20%22Java%20/%20JVM%22%5D%2C%20%22datasets%22%3A%20%5B%7B%22label%22%3A%20%22Lignes%20de%20code%22%2C%20%22data%22%3A%20%5B19199%2C%200%5D%2C%20%22backgroundColor%22%3A%20%22%23dea584%22%7D%5D%7D%7D)
+![Perf](https://quickchart.io/chart?w=680&h=360&c=%7B%22type%22%3A%20%22bar%22%2C%20%22data%22%3A%20%7B%22labels%22%3A%20%5B%22Repos%20%280%20joueur%29%22%2C%20%221%20joueur%22%2C%20%225%20joueurs%22%2C%20%225%20joueurs%2C%20vue%208%22%5D%2C%20%22datasets%22%3A%20%5B%7B%22label%22%3A%20%22RAM%20%28MB%29%22%2C%20%22data%22%3A%20%5B17.0%2C%2033.4%2C%2034.4%2C%2075.4%5D%2C%20%22backgroundColor%22%3A%20%22%23dea584%22%2C%20%22yAxisID%22%3A%20%22y%22%7D%2C%20%7B%22label%22%3A%20%22CPU%20%28%25%29%22%2C%20%22data%22%3A%20%5B0.0%2C%201.82%2C%206.49%2C%2017.94%5D%2C%20%22backgroundColor%22%3A%20%22%236c5ce7%22%2C%20%22yAxisID%22%3A%20%22y1%22%7D%5D%7D%2C%20%22options%22%3A%20%7B%22title%22%3A%20%7B%22display%22%3A%20true%2C%20%22text%22%3A%20%22Aether%20Server%3A%20RAM%20et%20CPU%20selon%20la%20situation%22%7D%2C%20%22scales%22%3A%20%7B%22yAxes%22%3A%20%5B%7B%22id%22%3A%20%22y%22%2C%20%22position%22%3A%20%22left%22%2C%20%22ticks%22%3A%20%7B%22beginAtZero%22%3A%20true%7D%2C%20%22scaleLabel%22%3A%20%7B%22display%22%3A%20true%2C%20%22labelString%22%3A%20%22RAM%20%28MB%29%22%7D%7D%2C%20%7B%22id%22%3A%20%22y1%22%2C%20%22position%22%3A%20%22right%22%2C%20%22ticks%22%3A%20%7B%22beginAtZero%22%3A%20true%7D%2C%20%22gridLines%22%3A%20%7B%22drawOnChartArea%22%3A%20false%7D%2C%20%22scaleLabel%22%3A%20%7B%22display%22%3A%20true%2C%20%22labelString%22%3A%20%22CPU%20%28%25%29%22%7D%7D%5D%7D%7D%7D)
 
-| | Rust | Java |
-| :--- | ---: | ---: |
-| Lignes de code | **19 199** | 0 |
-| Fichiers sources | **38** | 0 |
-| Crates / paquets | **14** | 0 |
-| Java à l'exécution | **non** | oui |
+| Situation | RAM | CPU | TPS | MSPT moyen | Chunks envoyés |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Repos (0 joueur) | 17,0 Mo | 0,0 % | 20,0 | 0,006 ms | 0 |
+| 1 joueur (monde `default`) | 33,4 Mo | 1,8 % | 20,0 | 0,009 ms | 81 |
+| 5 joueurs (monde `default`) | 34,4 Mo | 6,5 % | 20,0 | 0,010 ms | 405 |
+| 5 joueurs (monde `flat`) | 34,3 Mo | 4,1 % | 20,0 | 0,009 ms | 405 |
+| 5 joueurs, vue 8 | 75,4 Mo | 17,9 % | 20,0 | 0,010 ms | 1 445 |
+
+Mesuré le 23/12/2026 avec le binaire release, sur Windows x64 (machine de développement). Démarrage : 0,43 s. TPS et MSPT lus par la commande console `metrics` ; RAM (WorkingSet) et CPU par PowerShell. Script et résultats bruts : `tools/perf/perf_stats.py`, `tools/perf/perf_results.json`.
 
 ## ✨ Features
 

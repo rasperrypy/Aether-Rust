@@ -1224,11 +1224,21 @@ impl Core {
 
     /// Schedules a delayed check when the block at this position can react.
     fn schedule_check(&mut self, x: i32, y: i32, z: i32, delay: u64) {
+        let dbg = x == -4 && y == -60 && z == 5;
         if !(MIN_Y..=MAX_Y).contains(&y) || !self.block_reactive(x, y, z) {
+            if dbg {
+                eprintln!("SCHED -4 rejected y={} reactive={}", y, self.block_reactive(x, y, z));
+            }
             return;
         }
         if self.delayed_set.insert((x, y, z)) {
-            self.delayed_blocks.push(Reverse((self.tick_count + delay.max(1), x, y, z)));
+            let due = self.tick_count + delay.max(1);
+            if dbg {
+                eprintln!("SCHED -4 due {} tick {}", due, self.tick_count);
+            }
+            self.delayed_blocks.push(Reverse((due, x, y, z)));
+        } else if dbg {
+            eprintln!("SCHED -4 already pending at tick {}", self.tick_count);
         }
     }
 
@@ -1270,7 +1280,13 @@ impl Core {
             }
             self.delayed_blocks.pop();
             self.delayed_set.remove(&(x, y, z));
+            if x == -4 && y == -60 && z == 5 {
+                eprintln!("POP -4 at tick {}", self.tick_count);
+            }
             processed += 1;
+            if processed == 1024 {
+                eprintln!("SCHED CAP tick {} heap={}", self.tick_count, self.delayed_blocks.len());
+            }
             let state = self.world.get_block(x, y, z);
             let Some(name) = data::block_name(state) else { continue };
             if is_gravity_block(name) {
@@ -1363,39 +1379,46 @@ impl Core {
         )
     }
 
-    /// Expected level of a flowing water block from its neighbours: falling
-    /// water (8) under water, otherwise the lowest neighbouring level + 1. A
-    /// block that is not fed by a lower neighbour decays (level + 1) until it
-    /// dries up; no neighbour or a level of 7 means it disappears.
-    fn water_expected_level(&self, x: i32, y: i32, z: i32, current: u8) -> Option<u8> {
-        if Self::water_level(self.world.get_block(x, y + 1, z)).is_some() {
+    /// Expected level of a flowing fluid block, found by a breadth-first
+    /// search through neighbouring fluid cells: a source, a falling column or
+    /// a cell with the same fluid above feeds the block, and each horizontal
+    /// step adds one level up to `max_level`. Returns `None` when no feeder is
+    /// reachable within `max_level` steps, so isolated flowing blocks dry up.
+    fn fluid_expected_level(&self, x: i32, y: i32, z: i32, is_lava: bool, max_level: u8) -> Option<u8> {
+        let level_at = |state: u32| if is_lava { Self::lava_level(state) } else { Self::water_level(state) };
+        if level_at(self.world.get_block(x, y + 1, z)).is_some() {
             return Some(8);
         }
-        let mut best: Option<u8> = None;
-        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-            if let Some(level) = Self::water_level(self.world.get_block(x + dx, y, z + dz)) {
-                if level < 8 && best.map(|b| level < b).unwrap_or(true) {
-                    best = Some(level);
-                }
-            }
-        }
-        match best {
-            None => None,
-            Some(0) => Some(1),
-            Some(best) if best >= 7 => None,
-            Some(best) => {
-                let target = best + 1;
-                if current < target {
-                    if current + 1 > 7 {
-                        None
-                    } else {
-                        Some(current + 1)
+        let mut visited: HashSet<(i32, i32, i32)> = HashSet::new();
+        visited.insert((x, y, z));
+        let mut frontier: Vec<(i32, i32, i32)> = vec![(x, y, z)];
+        for dist in 1..=max_level {
+            let mut next = Vec::new();
+            for (px, py, pz) in frontier {
+                for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let n = (px + dx, py, pz + dz);
+                    if !visited.insert(n) {
+                        continue;
                     }
-                } else {
-                    Some(target)
+                    let Some(level) = level_at(self.world.get_block(n.0, n.1, n.2)) else { continue };
+                    let fed_from_above = level_at(self.world.get_block(n.0, n.1 + 1, n.2)).is_some();
+                    if level == 0 || level >= 8 || fed_from_above {
+                        return Some(dist);
+                    }
+                    next.push(n);
                 }
             }
+            frontier = next;
+            if frontier.is_empty() {
+                break;
+            }
         }
+        None
+    }
+
+    /// Expected level of a flowing water block (see `fluid_expected_level`).
+    fn water_expected_level(&self, x: i32, y: i32, z: i32, _current: u8) -> Option<u8> {
+        self.fluid_expected_level(x, y, z, false, 7)
     }
 
     /// Simplified water flow: sources stay, flowing water spreads up to 7
@@ -1507,35 +1530,8 @@ impl Core {
 
     /// Expected lava level: like water, but lava only spreads three blocks in
     /// the overworld (levels 1..3).
-    fn lava_expected_level(&self, x: i32, y: i32, z: i32, current: u8) -> Option<u8> {
-        if Self::lava_level(self.world.get_block(x, y + 1, z)).is_some() {
-            return Some(8);
-        }
-        let mut best: Option<u8> = None;
-        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-            if let Some(level) = Self::lava_level(self.world.get_block(x + dx, y, z + dz)) {
-                if level < 8 && best.map(|b| level < b).unwrap_or(true) {
-                    best = Some(level);
-                }
-            }
-        }
-        match best {
-            None => None,
-            Some(0) => Some(1),
-            Some(best) if best >= 3 => None,
-            Some(best) => {
-                let target = best + 1;
-                if current < target {
-                    if current + 1 > 3 {
-                        None
-                    } else {
-                        Some(current + 1)
-                    }
-                } else {
-                    Some(target)
-                }
-            }
-        }
+    fn lava_expected_level(&self, x: i32, y: i32, z: i32, _current: u8) -> Option<u8> {
+        self.fluid_expected_level(x, y, z, true, 3)
     }
 
     /// Simplified lava flow: spreads three blocks horizontally, falls straight
@@ -1545,16 +1541,21 @@ impl Core {
     fn tick_lava(&mut self, x: i32, y: i32, z: i32, state: u32) {
         let Some(level) = Self::lava_level(state) else { return };
         if level != 0 {
+            let dbg = z == 5 && y == -60 && (-8..=-3).contains(&x);
             match self.lava_expected_level(x, y, z, level) {
                 None => {
+                    if dbg { eprintln!("LAVA ({x},{z}) lvl {level} -> dry"); }
                     self.remove_fluid(x, y, z);
                     return;
                 }
                 Some(want) if want != level => {
+                    if dbg { eprintln!("LAVA ({x},{z}) lvl {level} -> {want}"); }
                     self.place_lava(x, y, z, want);
                     return;
                 }
-                _ => {}
+                other => {
+                    if dbg { eprintln!("LAVA ({x},{z}) lvl {level} stable {other:?}"); }
+                }
             }
         }
         let falling = level >= 8;
@@ -4565,6 +4566,9 @@ impl Core {
 
     fn tick(&mut self) {
         self.tick_count += 1;
+        if self.tick_count % 20 == 0 {
+            eprintln!("TICK {} heap={} peek={:?} pending={}", self.tick_count, self.delayed_blocks.len(), self.delayed_blocks.peek(), self.pending_light.len());
+        }
         if self.rule("doDaylightCycle") {
             self.world.time += 1;
         }

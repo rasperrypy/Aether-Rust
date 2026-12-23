@@ -131,7 +131,7 @@ def status_ping(port):
         return json.loads(payload[i:i + ln].decode())
 
 
-def login(port, name, timeout=20):
+def login(port, name, timeout=60):
     """Connexion hors-ligne complete : login -> config -> play."""
     s = connect(port, timeout)
     f = Frame(s)

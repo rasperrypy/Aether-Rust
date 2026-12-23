@@ -1,92 +1,128 @@
 [
   {
-    "name": "idle_default",
+    "name": "idle",
     "level_type": "default",
     "players": 0,
     "view_distance": 4,
-    "boot_seconds": 0.45,
-    "ram_idle_mb": 16.8,
-    "ram_idle_after_mb": 16.8,
-    "ram_load_mb": 16.8,
-    "cpu_idle_pct": 0.0,
-    "cpu_load_pct": 0.0,
-    "pings_ok": 0,
-    "metrics": [
-      "MetricsSnapshot { tps: 20.0, mspt_avg: 0.00475, mspt_p95: 0.0096, mspt_max: 0.032, worst_tick_ms: 0.032, total_ticks: 748, connections_total: 0, logins_total: 0, disconnects_total: 0, online: 0, packets_in: 0, packets_out: 0, chunks_sent: 0, block_changes: 0, chat_messages: 0, commands_executed: 0, saves: 0 }",
-      "MetricsSnapshot { tps: 20.0, mspt_avg: 0.004659000000000002, mspt_p95: 0.0096, mspt_max: 0.032, worst_tick_ms: 0.032, total_ticks: 779, connections_total: 0, logins_total: 0, disconnects_total: 0, online: 0, packets_in: 0, packets_out: 0, chunks_sent: 0, block_changes: 0, chat_messages: 0, commands_executed: 0, saves: 0 }",
-      "ticks=789 tps=20.00 mspt_avg=0.00 mspt_p95=0.01 logins=0 disconnects=0 packets_in=0 packets_out=0 chunks_sent=0 block_changes=0 chat_messages=0 commands=0 saves=1 (last save: 0 chunks)"
-    ]
-  },
-  {
-    "name": "1player_default",
-    "level_type": "default",
-    "players": 1,
-    "view_distance": 4,
     "boot_seconds": 0.44,
     "ram_idle_mb": 17.0,
-    "ram_idle_after_mb": 17.0,
     "ram_load_mb": 17.0,
     "cpu_idle_pct": 0.0,
     "cpu_load_pct": 0.0,
-    "pings_ok": 0,
-    "metrics": [
-      "MetricsSnapshot { tps: 20.0, mspt_avg: 0.004703000000000002, mspt_p95: 0.0087, mspt_max: 0.0245, worst_tick_ms: 0.0245, total_ticks: 750, connections_total: 0, logins_total: 0, disconnects_total: 0, online: 0, packets_in: 0, packets_out: 0, chunks_sent: 0, block_changes: 0, chat_messages: 0, commands_executed: 0, saves: 0 }",
-      "MetricsSnapshot { tps: 20.0, mspt_avg: 0.004904000000000003, mspt_p95: 0.0087, mspt_max: 0.0245, worst_tick_ms: 0.0245, total_ticks: 781, connections_total: 0, logins_total: 0, disconnects_total: 0, online: 0, packets_in: 0, packets_out: 0, chunks_sent: 0, block_changes: 0, chat_messages: 0, commands_executed: 0, saves: 0 }",
-      "ticks=791 tps=20.00 mspt_avg=0.00 mspt_p95=0.01 logins=0 disconnects=0 packets_in=0 packets_out=0 chunks_sent=0 block_changes=0 chat_messages=0 commands=0 saves=1 (last save: 0 chunks)"
-    ]
+    "pings_ok": 10,
+    "metrics": {
+      "tps": 20.0,
+      "mspt_avg": 0.00579,
+      "mspt_p95": 0.0102,
+      "online": 0.0,
+      "chunks_sent": 0.0,
+      "packets_out": 0.0,
+      "logins_total": 0.0
+    }
   },
   {
-    "name": "5players_default",
+    "name": "1p_default",
     "level_type": "default",
-    "players": 5,
+    "players": 1,
     "view_distance": 4,
-    "boot_seconds": 0.44,
+    "boot_seconds": 0.43,
     "ram_idle_mb": 16.8,
-    "ram_idle_after_mb": 16.8,
-    "ram_load_mb": 16.8,
+    "ram_load_mb": 33.4,
     "cpu_idle_pct": 0.0,
-    "cpu_load_pct": 0.1,
-    "pings_ok": 0,
-    "metrics": [
-      "MetricsSnapshot { tps: 20.0, mspt_avg: 0.004633000000000001, mspt_p95: 0.01, mspt_max: 0.054799999999999995, worst_tick_ms: 0.054799999999999995, total_ticks: 748, connections_total: 0, logins_total: 0, disconnects_total: 0, online: 0, packets_in: 0, packets_out: 0, chunks_sent: 0, block_changes: 0, chat_messages: 0, commands_executed: 0, saves: 0 }",
-      "MetricsSnapshot { tps: 20.0, mspt_avg: 0.0050710000000000035, mspt_p95: 0.01, mspt_max: 0.054799999999999995, worst_tick_ms: 0.054799999999999995, total_ticks: 779, connections_total: 0, logins_total: 0, disconnects_total: 0, online: 0, packets_in: 0, packets_out: 0, chunks_sent: 0, block_changes: 0, chat_messages: 0, commands_executed: 0, saves: 0 }",
-      "ticks=789 tps=20.00 mspt_avg=0.01 mspt_p95=0.01 logins=0 disconnects=0 packets_in=0 packets_out=0 chunks_sent=0 block_changes=0 chat_messages=0 commands=0 saves=1 (last save: 0 chunks)"
-    ]
+    "cpu_load_pct": 1.82,
+    "pings_ok": 10,
+    "metrics": {
+      "tps": 20.0,
+      "mspt_avg": 0.008842,
+      "mspt_p95": 0.0134,
+      "online": 1.0,
+      "chunks_sent": 81.0,
+      "packets_out": 129.0,
+      "logins_total": 1.0
+    }
   },
   {
-    "name": "5players_flat",
-    "level_type": "flat",
+    "name": "5p_default",
+    "level_type": "default",
     "players": 5,
     "view_distance": 4,
     "boot_seconds": 0.43,
-    "ram_idle_mb": 16.7,
-    "ram_idle_after_mb": 16.7,
-    "ram_load_mb": 16.8,
+    "ram_idle_mb": 17.0,
+    "ram_load_mb": 34.4,
     "cpu_idle_pct": 0.0,
-    "cpu_load_pct": 0.0,
-    "pings_ok": 0,
-    "metrics": [
-      "MetricsSnapshot { tps: 20.0, mspt_avg: 0.004294999999999999, mspt_p95: 0.0095, mspt_max: 0.0388, worst_tick_ms: 0.0388, total_ticks: 750, connections_total: 0, logins_total: 0, disconnects_total: 0, online: 0, packets_in: 0, packets_out: 0, chunks_sent: 0, block_changes: 0, chat_messages: 0, commands_executed: 0, saves: 0 }",
-      "MetricsSnapshot { tps: 20.0, mspt_avg: 0.004361000000000001, mspt_p95: 0.0095, mspt_max: 0.0388, worst_tick_ms: 0.0388, total_ticks: 781, connections_total: 0, logins_total: 0, disconnects_total: 0, online: 0, packets_in: 0, packets_out: 0, chunks_sent: 0, block_changes: 0, chat_messages: 0, commands_executed: 0, saves: 0 }",
-      "ticks=791 tps=20.00 mspt_avg=0.00 mspt_p95=0.01 logins=0 disconnects=0 packets_in=0 packets_out=0 chunks_sent=0 block_changes=0 chat_messages=0 commands=0 saves=1 (last save: 0 chunks)"
-    ]
+    "cpu_load_pct": 6.49,
+    "pings_ok": 10,
+    "metrics": {
+      "tps": 20.0,
+      "mspt_avg": 0.010070999999999997,
+      "mspt_p95": 0.011600000000000001,
+      "online": 5.0,
+      "chunks_sent": 405.0,
+      "packets_out": 765.0,
+      "logins_total": 5.0
+    }
   },
   {
-    "name": "5players_view8",
+    "name": "10p_default",
+    "level_type": "default",
+    "players": 10,
+    "view_distance": 4,
+    "boot_seconds": 0.43,
+    "ram_idle_mb": 16.8,
+    "ram_load_mb": 34.9,
+    "cpu_idle_pct": 0.0,
+    "cpu_load_pct": 6.73,
+    "pings_ok": 10,
+    "metrics": {
+      "tps": 20.0,
+      "mspt_avg": 0.003991000000000003,
+      "mspt_p95": 0.0085,
+      "online": 8.0,
+      "chunks_sent": 648.0,
+      "packets_out": 1232.0,
+      "logins_total": 8.0
+    }
+  },
+  {
+    "name": "5p_flat",
+    "level_type": "flat",
+    "players": 5,
+    "view_distance": 4,
+    "boot_seconds": 0.42,
+    "ram_idle_mb": 16.7,
+    "ram_load_mb": 34.3,
+    "cpu_idle_pct": 0.0,
+    "cpu_load_pct": 4.1,
+    "pings_ok": 10,
+    "metrics": {
+      "tps": 20.0,
+      "mspt_avg": 0.008738000000000001,
+      "mspt_p95": 0.0103,
+      "online": 5.0,
+      "chunks_sent": 405.0,
+      "packets_out": 765.0,
+      "logins_total": 5.0
+    }
+  },
+  {
+    "name": "5p_view8",
     "level_type": "default",
     "players": 5,
     "view_distance": 8,
-    "boot_seconds": 0.42,
+    "boot_seconds": 0.43,
     "ram_idle_mb": 16.8,
-    "ram_idle_after_mb": 16.8,
-    "ram_load_mb": 16.8,
+    "ram_load_mb": 75.4,
     "cpu_idle_pct": 0.0,
-    "cpu_load_pct": 0.0,
-    "pings_ok": 0,
-    "metrics": [
-      "MetricsSnapshot { tps: 20.0, mspt_avg: 0.004354000000000003, mspt_p95: 0.0096, mspt_max: 0.0261, worst_tick_ms: 0.0261, total_ticks: 949, connections_total: 0, logins_total: 0, disconnects_total: 0, online: 0, packets_in: 0, packets_out: 0, chunks_sent: 0, block_changes: 0, chat_messages: 0, commands_executed: 0, saves: 0 }",
-      "MetricsSnapshot { tps: 20.0, mspt_avg: 0.004338000000000003, mspt_p95: 0.0095, mspt_max: 0.0261, worst_tick_ms: 0.0261, total_ticks: 979, connections_total: 0, logins_total: 0, disconnects_total: 0, online: 0, packets_in: 0, packets_out: 0, chunks_sent: 0, block_changes: 0, chat_messages: 0, commands_executed: 0, saves: 0 }",
-      "ticks=989 tps=20.00 mspt_avg=0.00 mspt_p95=0.01 logins=0 disconnects=0 packets_in=0 packets_out=0 chunks_sent=0 block_changes=0 chat_messages=0 commands=0 saves=1 (last save: 0 chunks)"
-    ]
+    "cpu_load_pct": 17.94,
+    "pings_ok": 10,
+    "metrics": {
+      "tps": 20.0,
+      "mspt_avg": 0.009935000000000005,
+      "mspt_p95": 0.011300000000000001,
+      "online": 5.0,
+      "chunks_sent": 1445.0,
+      "packets_out": 1810.0,
+      "logins_total": 5.0
+    }
   }
 ]

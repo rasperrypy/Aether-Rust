@@ -2067,10 +2067,12 @@ async fn fluids_and_redstone_lite() {
     // ---- Water spread, drying and infinite source ----
     alice.skipped.clear();
     alice.command("setblock 5 -60 5 water[level=0]").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (5, -60, 5) && s == water_state(0)).await;
+    assert!(got.is_some(), "water source placed");
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut reached_far = false;
     while Instant::now() < deadline && !reached_far {
-        if let Some(((px, _, pz), state)) = wait_block_update(&mut alice, 1000, |p, s| {
+        if let Some(((px, _, pz), _state)) = wait_block_update(&mut alice, 1000, |p, s| {
             p == (12, -60, 5) && s == water_state(7)
         })
         .await
@@ -2078,7 +2080,14 @@ async fn fluids_and_redstone_lite() {
             reached_far = px == 12 && pz == 5;
         }
     }
-    assert!(reached_far, "water flows 7 blocks; log: {}", log_tail(&server));
+    let water_seen: Vec<_> = alice
+        .skipped
+        .iter()
+        .filter(|(id, _)| *id == ids::play_clientbound::BLOCK_UPDATE)
+        .map(|(_, body)| block_update_info(body))
+        .filter(|((_, y, z), s)| *y == -60 && *z == 5 && aether_data::block_name(*s as u32) == Some("minecraft:water"))
+        .collect();
+    assert!(reached_far, "water flows 7 blocks; water updates: {:?}", water_seen);
     // White-box: no water may appear at distance 8.
     let drain = Instant::now() + Duration::from_millis(700);
     while Instant::now() < drain {
@@ -2104,6 +2113,14 @@ async fn fluids_and_redstone_lite() {
     // ---- Lava spreads at most 3 blocks and hardens next to water ----
     alice.skipped.clear();
     alice.command("setblock -6 -60 5 lava[level=0]").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| {
+        p == (-6, -60, 5)
+            && data::block_state_info(s as u32)
+                .map(|(name, props)| name == "minecraft:lava" && props == "level=0")
+                .unwrap_or(false)
+    })
+    .await;
+    assert!(got.is_some(), "lava source placed");
     let got = wait_block_update(&mut alice, 9000, |p, s| {
         p == (-3, -60, 5)
             && data::block_state_info(s as u32)
@@ -2111,7 +2128,14 @@ async fn fluids_and_redstone_lite() {
                 .unwrap_or(false)
     })
     .await;
-    assert!(got.is_some(), "lava flows three blocks; log: {}", log_tail(&server));
+    let lava_seen: Vec<_> = alice
+        .skipped
+        .iter()
+        .filter(|(id, _)| *id == ids::play_clientbound::BLOCK_UPDATE)
+        .map(|(_, body)| block_update_info(body))
+        .filter(|((_, y, z), s)| *y == -60 && *z == 5 && aether_data::block_name(*s as u32) == Some("minecraft:lava"))
+        .collect();
+    assert!(got.is_some(), "lava flows three blocks; lava updates: {:?}", lava_seen);
     let drain = Instant::now() + Duration::from_millis(1500);
     while Instant::now() < drain {
         let remaining = drain.saturating_duration_since(Instant::now());

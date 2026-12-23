@@ -60,3 +60,6 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# Configurations temporaires du script de perf
+.perf_*.toml
