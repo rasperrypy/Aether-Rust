@@ -2366,3 +2366,283 @@ async fn hostile_mobs_ai_arrows_explosions_and_persistence() {
     assert!(status.success());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn mechanical_blocks_redstone_devices_and_tnt() {
+    let dir = temp_dir("aether-mechanical");
+    let port = free_port();
+    let world = dir.join("world");
+    let config = write_config(&dir, port, &world, &["Tester"]);
+    let mut server = spawn_server(&dir, config);
+    assert!(wait_for_port(port).await, "server did not start: {}", log_tail(&server));
+
+    let mut alice = Client::join(port, "Tester").await;
+    alice.move_to(0.5, -60.0, 0.5).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    alice.skipped.clear();
+
+    let lamp_lit = data::block_state("minecraft:redstone_lamp", &[("lit", "true")]).unwrap() as i32;
+    let lamp_unlit = data::block_state("minecraft:redstone_lamp", &[("lit", "false")]).unwrap() as i32;
+    let repeater = |powered: &str| {
+        data::block_state(
+            "minecraft:repeater",
+            &[("delay", "2"), ("facing", "east"), ("locked", "false"), ("powered", powered)],
+        )
+        .unwrap() as i32
+    };
+
+    // ---- Repeater: delay and directional output ----
+    alice.command("setblock 1 -60 0 repeater[delay=2,facing=east,locked=false,powered=false]").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 0) && s == repeater("false")).await;
+    assert!(got.is_some(), "repeater placed off; log: {}", log_tail(&server));
+    alice.command("setblock 2 -60 0 redstone_wire").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 0) && s == wire_state(0, "none", "none", "none", "side")).await;
+    assert!(got.is_some(), "wire placed in front of the repeater");
+    alice.command("setblock 3 -60 0 redstone_lamp").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (3, -60, 0) && s == lamp_unlit).await.is_some());
+    alice.skipped.clear();
+    alice.command("setblock 0 -60 0 redstone_block").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 0) && s == repeater("true")).await;
+    assert!(got.is_some(), "repeater powers from the block behind it");
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 0) && s == wire_state(15, "none", "none", "none", "side")).await;
+    assert!(got.is_some(), "repeater drives the wire in front of it");
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (3, -60, 0) && s == lamp_lit).await.is_some(), "lamp lights from repeater-driven wire");
+    alice.command("setblock 1 -60 1 redstone_wire").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(0, "side", "none", "none", "none")).await;
+    assert!(got.is_some(), "a wire on the side of a powered repeater stays unpowered");
+    alice.command("setblock 0 -60 0 air").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 0) && s == repeater("false")).await.is_some(), "repeater turns off after losing input");
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 0) && s == wire_state(0, "none", "none", "none", "side")).await.is_some());
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (3, -60, 0) && s == lamp_unlit).await.is_some());
+
+    // ---- Button: press powers, release after its press time ----
+    let button_off = data::block_state("minecraft:stone_button", &[("face", "floor"), ("facing", "north"), ("powered", "false")]).unwrap() as i32;
+    let button_on = data::block_state("minecraft:stone_button", &[("face", "floor"), ("facing", "north"), ("powered", "true")]).unwrap() as i32;
+    alice.command("setblock 5 -60 0 stone_button[face=floor,facing=north,powered=false]").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (5, -60, 0) && s == button_off).await.is_some(), "button placed off");
+    alice.command("setblock 6 -60 0 redstone_lamp").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 0) && s == lamp_unlit).await.is_some());
+    alice.skipped.clear();
+    alice.use_item_on(5, -60, 0, 1, 901).await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (5, -60, 0) && s == button_on).await.is_some(), "pressing the button powers it");
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 0) && s == lamp_lit).await.is_some(), "powered button lights the lamp");
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (5, -60, 0) && s == button_off).await.is_some(), "button releases after its press time");
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 0) && s == lamp_unlit).await.is_some(), "lamp turns off after button release");
+
+    // ---- Pressure plate: follows the player standing on it ----
+    let plate_off = data::block_state("minecraft:oak_pressure_plate", &[("powered", "false")]).unwrap() as i32;
+    let plate_on = data::block_state("minecraft:oak_pressure_plate", &[("powered", "true")]).unwrap() as i32;
+    alice.command("setblock 0 -60 2 oak_pressure_plate[powered=false]").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 2) && s == plate_off).await.is_some(), "pressure plate placed off");
+    alice.command("setblock 0 -60 3 redstone_lamp").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 3) && s == lamp_unlit).await.is_some());
+    alice.skipped.clear();
+    alice.move_to(0.5, -60.0, 2.5).await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 2) && s == plate_on).await.is_some(), "plate powers when a player stands on it");
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 3) && s == lamp_lit).await.is_some(), "powered plate lights the lamp");
+    alice.move_to(0.5, -60.0, 0.5).await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 2) && s == plate_off).await.is_some(), "plate releases when the player leaves");
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 3) && s == lamp_unlit).await.is_some(), "lamp turns off when the plate releases");
+
+    // ---- Door: item places two halves, use toggles, redstone opens ----
+    alice.move_to(4.5, -60.0, 6.5).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let door_state = |half: &str, open: &str, powered: &str| {
+        data::block_state(
+            "minecraft:oak_door",
+            &[("facing", "north"), ("half", half), ("hinge", "left"), ("open", open), ("powered", powered)],
+        )
+        .unwrap() as i32
+    };
+    alice.command("give oak_door 1").await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    alice.skipped.clear();
+    alice.use_item_on(4, -61, 4, 1, 910).await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (4, -60, 4) && s == door_state("lower", "false", "false")).await;
+    assert!(got.is_some(), "door lower half placed; log: {}", log_tail(&server));
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (4, -59, 4) && s == door_state("upper", "false", "false")).await;
+    assert!(got.is_some(), "door upper half placed");
+    alice.skipped.clear();
+    alice.use_item_on(4, -60, 4, 1, 911).await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (4, -60, 4) && s == door_state("lower", "true", "false")).await;
+    assert!(got.is_some(), "using the door opens the lower half");
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (4, -59, 4) && s == door_state("upper", "true", "false")).await;
+    assert!(got.is_some(), "using the door opens the upper half");
+    alice.command("setblock 5 -60 4 redstone_block").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (4, -60, 4) && s == door_state("lower", "true", "true")).await;
+    assert!(got.is_some(), "redstone powers the door");
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (4, -59, 4) && s == door_state("upper", "true", "true")).await;
+    assert!(got.is_some(), "redstone powers the upper door half");
+    alice.command("setblock 5 -60 4 air").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (4, -60, 4) && s == door_state("lower", "false", "false")).await;
+    assert!(got.is_some(), "door closes without power");
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (4, -59, 4) && s == door_state("upper", "false", "false")).await;
+    assert!(got.is_some(), "upper door half closes without power");
+
+    // ---- Trapdoor: use toggles, redstone opens and closes ----
+    let trapdoor = |open: &str, powered: &str| {
+        data::block_state(
+            "minecraft:oak_trapdoor",
+            &[("facing", "north"), ("half", "bottom"), ("open", open), ("powered", powered), ("waterlogged", "false")],
+        )
+        .unwrap() as i32
+    };
+    alice.command("setblock 6 -60 6 oak_trapdoor[facing=north,half=bottom,open=false,powered=false,waterlogged=false]").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 6) && s == trapdoor("false", "false")).await.is_some(), "trapdoor placed closed");
+    alice.use_item_on(6, -60, 6, 1, 912).await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 6) && s == trapdoor("true", "false")).await.is_some(), "using the trapdoor opens it");
+    alice.command("setblock 7 -60 6 redstone_block").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 6) && s == trapdoor("true", "true")).await.is_some(), "redstone powers the trapdoor");
+    alice.command("setblock 7 -60 6 air").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 6) && s == trapdoor("false", "false")).await.is_some(), "trapdoor closes without power");
+
+    // ---- TNT: redstone ignites, the explosion chains to nearby TNT ----
+    alice.skipped.clear();
+    let stone = data::block_default("minecraft:stone").unwrap() as i32;
+    let tnt = data::block_default("minecraft:tnt").unwrap() as i32;
+    alice.command("setblock -4 -59 4 stone").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (-4, -59, 4) && s == stone).await.is_some());
+    alice.command("setblock -4 -58 9 stone").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (-4, -58, 9) && s == stone).await.is_some());
+    alice.command("setblock -4 -60 4 tnt").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (-4, -60, 4) && s == tnt).await.is_some());
+    alice.command("setblock -4 -60 6 tnt").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (-4, -60, 6) && s == tnt).await.is_some());
+    alice.skipped.clear();
+    alice.command("setblock -5 -60 4 redstone_block").await;
+    assert!(wait_block_update(&mut alice, 10000, |p, s| p == (-4, -60, 4) && s == 0).await.is_some(), "ignited TNT disappears after its fuse; log: {}", log_tail(&server));
+    assert!(wait_block_update(&mut alice, 10000, |p, s| p == (-4, -59, 4) && s == 0).await.is_some(), "first explosion removes the stone above TNT");
+    assert!(wait_block_update(&mut alice, 10000, |p, s| p == (-4, -58, 9) && s == 0).await.is_some(), "chained TNT explodes and removes the far stone; log: {}", log_tail(&server));
+
+    alice.skipped.clear();
+    alice.command("stop").await;
+    let _ = alice.wait_for(ids::play_clientbound::DISCONNECT, 8000).await.expect("disconnect on stop");
+    let status = server.stop_and_wait(Duration::from_secs(10)).expect("server exits");
+    assert!(status.success());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+async fn rcon_exchange(stream: &mut TcpStream, id: i32, kind: i32, body: &str) -> (i32, i32, String) {
+    let mut out = Vec::new();
+    let len = (4 + 4 + body.len() + 2) as i32;
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&id.to_le_bytes());
+    out.extend_from_slice(&kind.to_le_bytes());
+    out.extend_from_slice(body.as_bytes());
+    out.extend_from_slice(&[0, 0]);
+    stream.write_all(&out).await.unwrap();
+    stream.flush().await.unwrap();
+    let mut len_buf = [0u8; 4];
+    tokio::time::timeout(Duration::from_secs(5), stream.read_exact(&mut len_buf))
+        .await
+        .expect("rcon response timeout")
+        .expect("rcon response length");
+    let len = i32::from_le_bytes(len_buf) as usize;
+    let mut buf = vec![0u8; len];
+    stream.read_exact(&mut buf).await.unwrap();
+    let rid = i32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]);
+    let rtype = i32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]);
+    let text = String::from_utf8_lossy(&buf[8..buf.len() - 2]).to_string();
+    (rid, rtype, text)
+}
+
+async fn http_get(port: u16, path: &str) -> String {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let request = format!("GET {} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n", path);
+    stream.write_all(request.as_bytes()).await.unwrap();
+    stream.flush().await.unwrap();
+    let mut out = Vec::new();
+    stream.read_to_end(&mut out).await.unwrap();
+    String::from_utf8_lossy(&out).to_string()
+}
+
+#[tokio::test]
+async fn ops_reload_rcon_and_http_metrics() {
+    let dir = temp_dir("aether-ops");
+    let port = free_port();
+    let rcon_port = free_port();
+    let http_port = free_port();
+    let world = dir.join("world");
+    let config_path = write_config(&dir, port, &world, &["Tester"]);
+    let original = std::fs::read_to_string(&config_path).unwrap();
+    let extra = format!(
+        "rcon_enabled = true\nrcon_bind = \"127.0.0.1:{rcon_port}\"\nrcon_password = \"secret\"\nhttp_metrics_bind = \"127.0.0.1:{http_port}\"\n"
+    );
+    std::fs::write(&config_path, format!("{original}{extra}")).unwrap();
+    let mut server = spawn_server(&dir, config_path.clone());
+    assert!(wait_for_port(port).await, "server did not start: {}", log_tail(&server));
+    assert!(wait_for_port(rcon_port).await, "rcon did not start: {}", log_tail(&server));
+    assert!(wait_for_port(http_port).await, "http metrics did not start: {}", log_tail(&server));
+
+    // RCON: wrong password is refused, correct password authenticates.
+    let mut rcon = TcpStream::connect(("127.0.0.1", rcon_port)).await.unwrap();
+    let (id, kind, _) = rcon_exchange(&mut rcon, 1, 3, "wrong").await;
+    assert_eq!((id, kind), (-1, 2), "wrong RCON password must fail");
+    let (id, kind, _) = rcon_exchange(&mut rcon, 2, 3, "secret").await;
+    assert_eq!((id, kind), (2, 2), "RCON authentication");
+    let (id, kind, text) = rcon_exchange(&mut rcon, 3, 2, "list").await;
+    assert_eq!((id, kind), (3, 0));
+    assert!(text.contains("maximum of 10 players"), "list output: {:?}", text);
+    let (_, _, text) = rcon_exchange(&mut rcon, 4, 2, "bogus").await;
+    assert!(text.contains("Unknown console command"), "unknown command reply: {:?}", text);
+
+    // Live reload: edit the file, run "reload" over RCON.
+    let edited = original
+        .replace("motd = \"Aether Test Server\"", "motd = \"Reloaded MOTD\"")
+        .replace("max_players = 10", "max_players = 12")
+        .replace("difficulty = \"normal\"", "difficulty = \"hard\"");
+    std::fs::write(&config_path, format!("{edited}{extra}")).unwrap();
+    let (_, _, text) = rcon_exchange(&mut rcon, 5, 2, "reload").await;
+    assert!(text.contains("Configuration reloaded"), "reload reply: {:?}", text);
+    assert!(text.contains("max_players=12") && text.contains("difficulty=hard"), "reload reply: {:?}", text);
+    let (_, _, text) = rcon_exchange(&mut rcon, 6, 2, "list").await;
+    assert!(text.contains("maximum of 12 players"), "list after reload: {:?}", text);
+
+    // Status ping shows the reloaded MOTD and capacity.
+    let mut status = Client::connect(port).await;
+    let mut w = Writer::new();
+    w.write_varint(777);
+    w.write_string("localhost");
+    w.write_u16(port);
+    w.write_varint(1);
+    status.send(ids::handshake_serverbound::INTENTION, &w.into_inner()).await;
+    status.send(ids::status_serverbound::STATUS_REQUEST, &[]).await;
+    let body = status.wait_for(ids::status_clientbound::STATUS_RESPONSE, 5000).await.expect("status response");
+    let mut r = Reader::new(&body);
+    let json: serde_json::Value = serde_json::from_str(&r.read_string(32767).unwrap()).unwrap();
+    assert_eq!(json["description"]["text"], "Reloaded MOTD");
+    assert_eq!(json["players"]["max"], 12);
+    drop(status);
+
+    // HTTP metrics endpoint.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut metrics = String::new();
+    while Instant::now() < deadline {
+        metrics = http_get(http_port, "/metrics").await;
+        if metrics.contains("aether_tps") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert!(metrics.starts_with("HTTP/1.1 200 OK"), "metrics status line: {:?}", metrics.lines().next());
+    assert!(metrics.contains("aether_tps ") && metrics.contains("aether_online "), "metrics body: {}", metrics);
+    let not_found = http_get(http_port, "/nope").await;
+    assert!(not_found.starts_with("HTTP/1.1 404"), "unknown path status line: {:?}", not_found.lines().next());
+
+    // RCON "stop" shuts the server down cleanly.
+    let body = "stop";
+    let mut out = Vec::new();
+    let len = (4 + 4 + body.len() + 2) as i32;
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(&7i32.to_le_bytes());
+    out.extend_from_slice(&2i32.to_le_bytes());
+    out.extend_from_slice(body.as_bytes());
+    out.extend_from_slice(&[0, 0]);
+    rcon.write_all(&out).await.unwrap();
+    rcon.flush().await.unwrap();
+    let mut reply = [0u8; 64];
+    let _ = tokio::time::timeout(Duration::from_secs(2), rcon.read(&mut reply)).await;
+    let status = server.stop_and_wait(Duration::from_secs(10)).expect("server exits after RCON stop");
+    assert!(status.success());
+    let _ = std::fs::remove_dir_all(&dir);
+}
