@@ -188,13 +188,14 @@ impl NoiseBasedAquifer {
             skip_sampling_above_y: 0,
             should_schedule_fluid_update: false,
         };
-        let max_adjusted_surface = aquifer.adjust_surface_level(aquifer.max_surface_level(
+        let raw_surface = aquifer.max_surface_level(
             wg,
             from_grid_x(min_grid_x, 0),
             from_grid_z(min_grid_z, 0),
             from_grid_x(max_grid_x, 9),
             from_grid_z(max_grid_z, 9),
-        ));
+        );
+        let max_adjusted_surface = aquifer.adjust_surface_level(raw_surface);
         let skip_grid_y = grid_y(max_adjusted_surface + 12) - -1;
         aquifer.skip_sampling_above_y = from_grid_y(skip_grid_y, 11) - 1;
         aquifer
