@@ -71,9 +71,9 @@ pub async fn handle(mut stream: TcpStream, shared: Arc<Shared>, conn_id: u64) {
             let response = legacy_ping_response(
                 aether_protocol::PROTOCOL_VERSION,
                 ids::VERSION_NAME,
-                &shared.config.motd,
+                &shared.config().motd,
                 shared.online.load(Ordering::Relaxed),
-                shared.config.max_players as usize,
+                shared.config().max_players as usize,
             );
             let _ = answer_legacy_ping(&mut stream, &response).await;
             return;
@@ -141,12 +141,12 @@ async fn handle_status(conn: &mut RawConn, shared: &Arc<Shared>) {
             "protocol": aether_protocol::PROTOCOL_VERSION,
         },
         "players": {
-            "max": shared.config.max_players,
+            "max": shared.config().max_players,
             "online": online,
             "sample": [],
         },
         "description": {
-            "text": shared.config.motd,
+            "text": shared.config().motd,
         },
         "enforcesSecureChat": false,
         "previewsChat": false,
@@ -208,13 +208,13 @@ async fn handle_login(mut conn: RawConn, shared: &Arc<Shared>, conn_id: u64) -> 
         return Ok(());
     }
     let online = shared.online.load(Ordering::Relaxed);
-    if online >= shared.config.max_players as usize {
+    if online >= shared.config().max_players as usize {
         login_disconnect(&mut conn, "The server is full!").await;
         return Ok(());
     }
 
     // Authentication.
-    let profile: GameProfile = if shared.config.online_mode {
+    let profile: GameProfile = if shared.config().online_mode {
         let verify_token: Vec<u8> = (0..4).map(|_| rand::random::<u8>()).collect();
         let request = login::Clientbound::EncryptionRequest {
             server_id: String::new(),
@@ -270,12 +270,13 @@ async fn handle_login(mut conn: RawConn, shared: &Arc<Shared>, conn_id: u64) -> 
     };
 
     // Compression + login success.
-    if shared.config.compression_threshold >= 0 {
-        let packet = login::Clientbound::SetCompression { threshold: shared.config.compression_threshold }.encode();
+    let compression_threshold = shared.config().compression_threshold;
+    if compression_threshold >= 0 {
+        let packet = login::Clientbound::SetCompression { threshold: compression_threshold }.encode();
         if !send(&mut conn, &packet).await {
             return Err(FlowError::Closed);
         }
-        conn.enable_compression(shared.config.compression_threshold)
+        conn.enable_compression(compression_threshold)
             .map_err(|e| FlowError::Protocol(e.to_string()))?;
     }
     let success = login::Clientbound::LoginSuccess { profile: profile.clone(), session_id: profile.uuid }.encode();

@@ -58,6 +58,22 @@ pub struct Config {
     pub keepalive_timeout_seconds: u64,
     /// Spawn passive animals (cow, pig, sheep, chicken, rabbit) near players.
     pub spawn_passive_mobs: bool,
+    /// Enable the Source RCON server (console commands over TCP).
+    #[serde(default)]
+    pub rcon_enabled: bool,
+    /// RCON listen address (restart required to change).
+    #[serde(default = "default_rcon_bind")]
+    pub rcon_bind: String,
+    /// RCON password; RCON is disabled while this is empty.
+    #[serde(default)]
+    pub rcon_password: String,
+    /// Optional HTTP listen address for Prometheus-style `/metrics` (empty disables).
+    #[serde(default)]
+    pub http_metrics_bind: String,
+}
+
+fn default_rcon_bind() -> String {
+    "127.0.0.1:25575".to_string()
 }
 
 impl Default for Config {
@@ -82,6 +98,10 @@ impl Default for Config {
             autosave_seconds: 300,
             keepalive_timeout_seconds: 30,
             spawn_passive_mobs: true,
+            rcon_enabled: false,
+            rcon_bind: default_rcon_bind(),
+            rcon_password: String::new(),
+            http_metrics_bind: String::new(),
         }
     }
 }
@@ -141,6 +161,11 @@ impl Config {
         if self.level_type != "flat" && self.level_type != "default" {
             self.level_type = "default".to_string();
         }
+        self.rcon_bind = self.rcon_bind.trim().to_string();
+        if self.rcon_bind.is_empty() {
+            self.rcon_bind = default_rcon_bind();
+        }
+        self.http_metrics_bind = self.http_metrics_bind.trim().to_string();
     }
 
     /// True when the world uses the superflat generator.
@@ -240,6 +265,19 @@ mod tests {
     fn rejects_unknown_keys() {
         let err = toml::from_str::<Config>("unknown_key = 1").unwrap_err();
         assert!(err.to_string().contains("unknown"));
+    }
+
+    #[test]
+    fn ops_endpoints_default_off_and_reload() {
+        let text = "motd = \"Hello\"\nmax_players = 12\n";
+        let mut config: Config = toml::from_str(text).unwrap();
+        config.sanitize();
+        assert!(!config.rcon_enabled);
+        assert_eq!(config.rcon_bind, "127.0.0.1:25575");
+        assert!(config.rcon_password.is_empty());
+        assert!(config.http_metrics_bind.is_empty());
+        assert_eq!(config.max_players, 12);
+        assert_eq!(config.motd, "Hello");
     }
 
     #[test]
