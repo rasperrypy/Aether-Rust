@@ -1381,8 +1381,15 @@ mod tests {
         let mut leaves = 0usize;
         let mut biome_ids: std::collections::HashSet<u16> = std::collections::HashSet::new();
         let mut tree_names: std::collections::HashSet<&'static str> = std::collections::HashSet::new();
+        let mut chunk_list = Vec::new();
         for cz in -2..=2 {
             for cx in -2..=2 {
+                // Land region with plains, savanna, forests and cave biomes.
+                chunk_list.push((-60 + cx, -12 + cz));
+            }
+        }
+        chunk_list.push((0, 0)); // ocean chunk near the origin
+        for (cx, cz) in chunk_list {
                 let chunk = world.generated_chunk(cx, cz);
                 assert_eq!(chunk.get(cx * 16, MIN_Y, cz * 16), Some(ids.bedrock));
                 biome_ids.extend(chunk.biomes.iter().copied());
@@ -1476,7 +1483,6 @@ mod tests {
                         }
                     }
                 }
-            }
         }
         // Ocean columns hold water (or ice in frozen oceans) at sea level.
         'oceans: for gz in -24..=24 {
