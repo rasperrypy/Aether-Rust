@@ -2,7 +2,7 @@ name: Daily release
 
 on:
   schedule:
-    # Tourne à 15:00 UTC. Pour 15:00 heure locale, choisis l'heure : été en France = 13:00 UTC, hiver = 14:00 UTC.
+    # 15:00 UTC. France : 16:00 en hiver (UTC+1), 17:00 en été (UTC+2).
     - cron: "0 15 * * *"
   workflow_dispatch:
 
