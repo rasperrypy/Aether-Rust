@@ -179,6 +179,14 @@ pub struct Core {
     /// Latest block entity change version per chunk.
     chunk_be_versions: HashMap<(i32, i32), u64>,
     chunk_be_clock: u64,
+    /// Path of the configuration file, used for live reload.
+    config_path: PathBuf,
+    /// Tick at which each pressed button releases.
+    pending_button_off: HashMap<(i32, i32, i32), u64>,
+    /// Tick at which each changed repeater takes its input state.
+    pending_repeaters: HashMap<(i32, i32, i32), u64>,
+    /// Tick at which each primed TNT explodes.
+    primed_tnt: HashMap<(i32, i32, i32), u64>,
 }
 
 impl Core {
@@ -191,6 +199,7 @@ impl Core {
         legacy_dir: PathBuf,
         level_path: PathBuf,
         spawn: (i32, i32, i32),
+        config_path: PathBuf,
     ) -> Core {
         let difficulty = config.difficulty_id();
         let now = Instant::now();
@@ -255,6 +264,10 @@ impl Core {
             chunk_cache: HashMap::new(),
             chunk_be_versions: HashMap::new(),
             chunk_be_clock: 0,
+            config_path,
+            pending_button_off: HashMap::new(),
+            pending_repeaters: HashMap::new(),
+            primed_tnt: HashMap::new(),
         }
     }
 
@@ -1366,6 +1379,109 @@ impl Core {
         true
     }
 
+    /// Buttons release, repeaters switch after their delay, primed TNT
+    /// explodes and pressure plates follow the entities standing on them.
+    fn tick_redstone_components(&mut self) {
+        let now = self.tick_count;
+        let due: Vec<(i32, i32, i32)> = self
+            .pending_repeaters
+            .iter()
+            .filter(|(_, d)| **d <= now)
+            .map(|(p, _)| *p)
+            .collect();
+        for (x, y, z) in due {
+            self.pending_repeaters.remove(&(x, y, z));
+            let state = self.world.get_block(x, y, z);
+            if data::block_name(state) != Some("minecraft:repeater") {
+                continue;
+            }
+            let input = self.repeater_input(x, y, z, state);
+            let powered = prop_value(state, "powered") == Some("true");
+            if input != powered {
+                if let Some(new_state) = state_with_props(state, &[("powered", if input { "true" } else { "false" })]) {
+                    self.set_block_notify(x, y, z, new_state);
+                }
+            }
+        }
+        let due: Vec<(i32, i32, i32)> = self
+            .pending_button_off
+            .iter()
+            .filter(|(_, d)| **d <= now)
+            .map(|(p, _)| *p)
+            .collect();
+        for (x, y, z) in due {
+            self.pending_button_off.remove(&(x, y, z));
+            let state = self.world.get_block(x, y, z);
+            let Some(name) = data::block_name(state) else { continue };
+            if !name.ends_with("_button") || prop_value(state, "powered") != Some("true") {
+                continue;
+            }
+            if let Some(new_state) = state_with_props(state, &[("powered", "false")]) {
+                self.set_block_notify(x, y, z, new_state);
+            }
+        }
+        let due: Vec<(i32, i32, i32)> = self
+            .primed_tnt
+            .iter()
+            .filter(|(_, d)| **d <= now)
+            .map(|(p, _)| *p)
+            .collect();
+        for (x, y, z) in due {
+            self.primed_tnt.remove(&(x, y, z));
+            if data::block_name(self.world.get_block(x, y, z)) == Some("minecraft:tnt") {
+                self.set_block_notify(x, y, z, self.world.ids.air);
+                self.explode_at(x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5, 4.0);
+            }
+        }
+        self.tick_pressure_plates();
+    }
+
+    fn tick_pressure_plates(&mut self) {
+        let mut entities: Vec<(f64, f64, f64)> = Vec::new();
+        for p in self.players.values() {
+            if !p.dead && p.gamemode != 3 {
+                entities.push((p.x, p.y, p.z));
+            }
+        }
+        for m in self.mobs.values() {
+            entities.push((m.x, m.y, m.z));
+        }
+        if entities.is_empty() {
+            return;
+        }
+        let mut candidates: HashSet<(i32, i32, i32)> = HashSet::new();
+        for &(ex, ey, ez) in &entities {
+            let bx = ex.floor() as i32;
+            let bz = ez.floor() as i32;
+            let by = ey.floor() as i32;
+            candidates.insert((bx, by - 1, bz));
+            candidates.insert((bx, by, bz));
+        }
+        let mut updates: Vec<(i32, i32, i32, u32)> = Vec::new();
+        for (x, y, z) in candidates {
+            let state = self.world.get_block(x, y, z);
+            let Some(name) = data::block_name(state) else { continue };
+            if !name.ends_with("_pressure_plate") {
+                continue;
+            }
+            let on_plate = entities.iter().any(|&(ex, ey, ez)| {
+                ex.floor() as i32 == x
+                    && ez.floor() as i32 == z
+                    && ey >= y as f64 - 0.05
+                    && ey <= y as f64 + 1.05
+            });
+            let powered = prop_value(state, "powered") == Some("true");
+            if on_plate != powered {
+                if let Some(new_state) = state_with_props(state, &[("powered", if on_plate { "true" } else { "false" })]) {
+                    updates.push((x, y, z, new_state));
+                }
+            }
+        }
+        for (x, y, z, state) in updates {
+            self.set_block_notify(x, y, z, state);
+        }
+    }
+
     fn tick_scheduled(&mut self) {
         let mut processed = 0;
         while processed < 1024 {
@@ -1867,6 +1983,24 @@ impl Core {
                 }
                 return;
             }
+            if let Some(name) = data::block_name(state) {
+                if name == "minecraft:tnt" && item.item_id == data::item_id("minecraft:flint_and_steel").unwrap_or(-1) {
+                    self.prime_tnt(bx, by, bz);
+                    return;
+                }
+                if name.ends_with("_button") {
+                    self.press_button(bx, by, bz);
+                    return;
+                }
+                if name.ends_with("_door") {
+                    self.toggle_door_interact(bx, by, bz, state);
+                    return;
+                }
+                if name.ends_with("_trapdoor") || name.ends_with("_fence_gate") {
+                    self.toggle_open_block(bx, by, bz, state);
+                    return;
+                }
+            }
             let menu_kind = match data::block_name(state) {
                 Some("minecraft:chest") => Some(MenuKind::Chest),
                 Some("minecraft:furnace") => Some(MenuKind::Furnace),
@@ -1886,6 +2020,57 @@ impl Core {
             return;
         }
         let Some(item_name) = data::item_name(item.item_id) else { return };
+        if item_name.ends_with("_door") && !item_name.ends_with("_trapdoor") {
+            // Doors occupy two blocks: lower half at the target, upper half above.
+            let (dx, dy, dz) = match face {
+                0 => (0, -1, 0),
+                1 => (0, 1, 0),
+                2 => (0, 0, -1),
+                3 => (0, 0, 1),
+                4 => (-1, 0, 0),
+                5 => (1, 0, 0),
+                _ => (0, 1, 0),
+            };
+            let (tx, ty, tz) = if inside_block { (x, y, z) } else { (x + dx, y + dy, z + dz) };
+            if !(MIN_Y..=MAX_Y - 1).contains(&ty) {
+                return;
+            }
+            let ex = tx as f64 + 0.5 - px;
+            let ey = ty as f64 + 0.5 - (py + 1.62);
+            let ez = tz as f64 + 0.5 - pz;
+            if ex * ex + ey * ey + ez * ez > 25.0 {
+                return;
+            }
+            let facing = stairs_facing(yaw);
+            let lower = data::block_state(
+                item_name,
+                &[("facing", facing), ("half", "lower"), ("hinge", "left"), ("open", "false"), ("powered", "false")],
+            );
+            let upper = data::block_state(
+                item_name,
+                &[("facing", facing), ("half", "upper"), ("hinge", "left"), ("open", "false"), ("powered", "false")],
+            );
+            let (Some(lower), Some(upper)) = (lower, upper) else { return };
+            let lower_old = self.world.get_block(tx, ty, tz);
+            let upper_old = self.world.get_block(tx, ty + 1, tz);
+            if !self.is_replaceable(lower_old) || !self.is_replaceable(upper_old) {
+                self.queue_packet(conn, &Clientbound::BlockUpdate { x: tx, y: ty, z: tz, state: lower_old as i32 });
+                return;
+            }
+            self.set_block_notify(tx, ty, tz, lower);
+            self.set_block_notify(tx, ty + 1, tz, upper);
+            if gamemode == 0 {
+                let slot = 36 + held;
+                if let Some(p) = self.players.get_mut(&conn) {
+                    p.inventory[slot].count -= 1;
+                    if p.inventory[slot].count <= 0 {
+                        p.inventory[slot] = ItemStack::EMPTY;
+                    }
+                }
+                self.sync_slot(conn, slot);
+            }
+            return;
+        }
         let Some(block_state) = placed_state_for(item_name, face, yaw) else { return };
         let (dx, dy, dz) = match face {
             0 => (0, -1, 0),
@@ -2409,23 +2594,224 @@ impl Core {
 
     /// Power supplied directly by a non-wire redstone source block.
     fn redstone_source_power(state: u32) -> u8 {
-        match data::block_name(state) {
-            Some("minecraft:redstone_block") => 15,
-            Some("minecraft:redstone_torch") | Some("minecraft:redstone_wall_torch") => {
+        let Some(name) = data::block_name(state) else { return 0 };
+        let powered = prop_value(state, "powered") == Some("true");
+        match name {
+            "minecraft:redstone_block" => 15,
+            "minecraft:redstone_torch" | "minecraft:redstone_wall_torch" => {
                 if data::block_state_info(state).map(|(_, p)| p.contains("lit=true")).unwrap_or(true) {
                     15
                 } else {
                     0
                 }
             }
-            Some("minecraft:lever") => {
-                if data::block_state_info(state).map(|(_, p)| p.contains("powered=true")).unwrap_or(false) {
+            "minecraft:lever" => {
+                if powered {
+                    15
+                } else {
+                    0
+                }
+            }
+            _ if name.ends_with("_button") || name.ends_with("_pressure_plate") => {
+                if powered {
                     15
                 } else {
                     0
                 }
             }
             _ => 0,
+        }
+    }
+
+    /// Power that a source block at (sx, sy, sz) delivers to the adjacent
+    /// position (tx, ty, tz). Like vanilla, a repeater only outputs to the
+    /// block in front of it (its facing side).
+    fn source_power_to(&self, sx: i32, sy: i32, sz: i32, tx: i32, ty: i32, tz: i32) -> u8 {
+        let state = self.world.get_block(sx, sy, sz);
+        let base = Self::redstone_source_power(state);
+        if base > 0 {
+            return base;
+        }
+        if data::block_name(state) == Some("minecraft:repeater") && prop_value(state, "powered") == Some("true") {
+            let (dx, dz) = repeater_facing_delta(state);
+            if ty == sy && tx == sx + dx && tz == sz + dz {
+                return 15;
+            }
+        }
+        0
+    }
+
+    /// True when a mechanical block at (x, y, z) receives power from any
+    /// neighbour: a powered wire, a source block or a repeater pointing at it.
+    fn position_powered(&self, x: i32, y: i32, z: i32) -> bool {
+        for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+            let (nx, ny, nz) = (x + dx, y + dy, z + dz);
+            if self.source_power_to(nx, ny, nz, x, y, z) > 0 {
+                return true;
+            }
+            if self.wire_power_at(nx, ny, nz) > 0 {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Repeatedly scheduled state of a redstone repeater: true when the block
+    /// behind it (opposite its facing) is a powered wire or a source pointing
+    /// at the repeater.
+    fn repeater_input(&self, x: i32, y: i32, z: i32, state: u32) -> bool {
+        let (dx, dz) = repeater_facing_delta(state);
+        let (bx, bz) = (x - dx, z - dz);
+        if self.wire_power_at(bx, y, bz) > 0 {
+            return true;
+        }
+        self.source_power_to(bx, y, bz, x, y, z) > 0
+    }
+
+    fn update_repeater(&mut self, x: i32, y: i32, z: i32) {
+        let state = self.world.get_block(x, y, z);
+        if data::block_name(state) != Some("minecraft:repeater") {
+            return;
+        }
+        let input = self.repeater_input(x, y, z, state);
+        let powered = prop_value(state, "powered") == Some("true");
+        if input == powered {
+            self.pending_repeaters.remove(&(x, y, z));
+            return;
+        }
+        let delay = prop_value(state, "delay")
+            .and_then(|d| d.parse::<u64>().ok())
+            .unwrap_or(1)
+            .clamp(1, 4);
+        let due = self.tick_count + delay * 2;
+        self.pending_repeaters.entry((x, y, z)).or_insert(due);
+    }
+
+    fn press_button(&mut self, x: i32, y: i32, z: i32) {
+        let state = self.world.get_block(x, y, z);
+        let Some(name) = data::block_name(state) else { return };
+        if !name.ends_with("_button") || prop_value(state, "powered") == Some("true") {
+            return;
+        }
+        let wood = [
+            "oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "bamboo",
+            "crimson", "warped",
+        ]
+        .iter()
+        .any(|kind| name.starts_with(&format!("minecraft:{}_button", kind)));
+        let ticks = if wood { 30 } else { 20 };
+        if let Some(new_state) = state_with_props(state, &[("powered", "true")]) {
+            self.pending_button_off.insert((x, y, z), self.tick_count + ticks);
+            self.set_block_notify(x, y, z, new_state);
+        }
+    }
+
+    fn toggle_door_interact(&mut self, x: i32, y: i32, z: i32, state: u32) {
+        let lower_y = if prop_value(state, "half") == Some("upper") { y - 1 } else { y };
+        let lower = self.world.get_block(x, lower_y, z);
+        if prop_value(lower, "powered") == Some("true") || data::block_name(lower) != data::block_name(state) {
+            return;
+        }
+        let open = prop_value(state, "open") == Some("true");
+        let new_open = if open { "false" } else { "true" };
+        for py in [lower_y, lower_y + 1] {
+            let s = self.world.get_block(x, py, z);
+            if data::block_name(s) != data::block_name(state) {
+                continue;
+            }
+            if let Some(new_state) = state_with_props(s, &[("open", new_open)]) {
+                self.set_block_notify(x, py, z, new_state);
+            }
+        }
+    }
+
+    fn toggle_open_block(&mut self, x: i32, y: i32, z: i32, state: u32) {
+        if prop_value(state, "powered") == Some("true") {
+            return;
+        }
+        let open = prop_value(state, "open") == Some("true");
+        if let Some(new_state) = state_with_props(state, &[("open", if open { "false" } else { "true" })]) {
+            self.set_block_notify(x, y, z, new_state);
+        }
+    }
+
+    fn prime_tnt(&mut self, x: i32, y: i32, z: i32) {
+        if data::block_name(self.world.get_block(x, y, z)) != Some("minecraft:tnt") {
+            return;
+        }
+        self.primed_tnt.entry((x, y, z)).or_insert(self.tick_count + 80);
+    }
+
+    /// Updates doors, trapdoors, fence gates, repeaters and primed TNT at the
+    /// given positions after redstone power may have changed.
+    fn update_mechanical_at(&mut self, positions: &HashSet<(i32, i32, i32)>) {
+        let mut doors: HashSet<(i32, i32, i32)> = HashSet::new();
+        let mut simple: Vec<(i32, i32, i32)> = Vec::new();
+        let mut repeaters: Vec<(i32, i32, i32)> = Vec::new();
+        let mut tnts: Vec<(i32, i32, i32)> = Vec::new();
+        for &(px, py, pz) in positions {
+            let state = self.world.get_block(px, py, pz);
+            let Some(name) = data::block_name(state) else { continue };
+            if name == "minecraft:repeater" {
+                repeaters.push((px, py, pz));
+            } else if name == "minecraft:tnt" {
+                tnts.push((px, py, pz));
+            } else if name.ends_with("_door") {
+                let lower_y = if prop_value(state, "half") == Some("upper") { py - 1 } else { py };
+                doors.insert((px, lower_y, pz));
+            } else if name.ends_with("_trapdoor") || name.ends_with("_fence_gate") {
+                simple.push((px, py, pz));
+            }
+        }
+        for (x, y, z) in doors {
+            self.update_door(x, y, z);
+        }
+        for (x, y, z) in simple {
+            let state = self.world.get_block(x, y, z);
+            let Some(name) = data::block_name(state) else { continue };
+            if !name.ends_with("_trapdoor") && !name.ends_with("_fence_gate") {
+                continue;
+            }
+            let powered = self.position_powered(x, y, z);
+            let text = if powered { "true" } else { "false" };
+            if prop_value(state, "open") != Some(text) || prop_value(state, "powered") != Some(text) {
+                if let Some(new_state) = state_with_props(state, &[("open", text), ("powered", text)]) {
+                    self.set_block_notify(x, y, z, new_state);
+                }
+            }
+        }
+        for (x, y, z) in repeaters {
+            self.update_repeater(x, y, z);
+        }
+        for (x, y, z) in tnts {
+            if self.position_powered(x, y, z) {
+                self.prime_tnt(x, y, z);
+            }
+        }
+    }
+
+    /// Applies redstone power to the two halves of the door whose lower block
+    /// is at (x, lower_y, z).
+    fn update_door(&mut self, x: i32, lower_y: i32, z: i32) {
+        let lower = self.world.get_block(x, lower_y, z);
+        let Some(name) = data::block_name(lower) else { return };
+        if !name.ends_with("_door") || prop_value(lower, "half") == Some("upper") {
+            return;
+        }
+        let upper_y = lower_y + 1;
+        let upper = self.world.get_block(x, upper_y, z);
+        let powered = self.position_powered(x, lower_y, z) || self.position_powered(x, upper_y, z);
+        let text = if powered { "true" } else { "false" };
+        for (py, state) in [(lower_y, lower), (upper_y, upper)] {
+            if data::block_name(state) != Some(name) {
+                continue;
+            }
+            if prop_value(state, "open") == Some(text) && prop_value(state, "powered") == Some(text) {
+                continue;
+            }
+            if let Some(new_state) = state_with_props(state, &[("open", text), ("powered", text)]) {
+                self.set_block_notify(x, py, z, new_state);
+            }
         }
     }
 
@@ -2448,7 +2834,10 @@ impl Core {
         let links = |dx: i32, dz: i32| -> &'static str {
             let state = self.world.get_block(x + dx, y, z + dz);
             let Some(name) = data::block_name(state) else { return "none" };
-            if name == "minecraft:redstone_wire" || Self::redstone_source_power(state) > 0 {
+            if name == "minecraft:redstone_wire" || self.source_power_to(x + dx, y, z + dz, x, y, z) > 0 {
+                return "side";
+            }
+            if name.ends_with("_button") || name.ends_with("_pressure_plate") {
                 return "side";
             }
             match name {
@@ -2547,7 +2936,7 @@ impl Core {
             for &p in &component {
                 let mut source = 0u8;
                 for (dx, dy, dz) in neighbors {
-                    source = source.max(Self::redstone_source_power(self.world.get_block(p.0 + dx, p.1 + dy, p.2 + dz)));
+                    source = source.max(self.source_power_to(p.0 + dx, p.1 + dy, p.2 + dz, p.0, p.1, p.2));
                 }
                 if source > 0 {
                     queue.push((source, p.0, p.1, p.2));
@@ -2579,7 +2968,7 @@ impl Core {
                 }
             }
         }
-        for p in lamps {
+        for &p in &lamps {
             let desired = self.redstone_lamp_powered(p.0, p.1, p.2);
             let old_state = self.world.get_block(p.0, p.1, p.2);
             let Some((name, props)) = data::block_state_info(old_state) else { continue };
@@ -2595,6 +2984,24 @@ impl Core {
                 }
             }
         }
+        // Mechanical blocks (doors, trapdoors, fence gates, repeaters, TNT)
+        // next to the changed position, any wire of the component or a lamp.
+        let mut affected: HashSet<(i32, i32, i32)> = HashSet::new();
+        let mut add_around = |px: i32, py: i32, pz: i32| {
+            affected.insert((px, py, pz));
+            for (dx, dy, dz) in neighbors {
+                affected.insert((px + dx, py + dy, pz + dz));
+            }
+        };
+        add_around(x, y, z);
+        for &p in &component {
+            add_around(p.0, p.1, p.2);
+        }
+        for &p in &lamps {
+            add_around(p.0, p.1, p.2);
+        }
+        drop(add_around);
+        self.update_mechanical_at(&affected);
     }
 
     /// A redstone lamp lights when a neighbouring block is a power source or a
@@ -2602,7 +3009,7 @@ impl Core {
     fn redstone_lamp_powered(&self, x: i32, y: i32, z: i32) -> bool {
         for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
             let (nx, ny, nz) = (x + dx, y + dy, z + dz);
-            if Self::redstone_source_power(self.world.get_block(nx, ny, nz)) > 0 {
+            if self.source_power_to(nx, ny, nz, x, y, z) > 0 {
                 return true;
             }
             if self.wire_power_at(nx, ny, nz) > 0 {
@@ -3653,7 +4060,13 @@ impl Core {
                 }
             }
         }
+        let mut chain_tnt: Vec<(i32, i32, i32)> = Vec::new();
         for (x, y, z, old) in broken {
+            if data::block_name(old) == Some("minecraft:tnt") {
+                // TNT caught in an explosion is primed instead of dropped.
+                chain_tnt.push((x, y, z));
+                continue;
+            }
             if self.set_block_notify(x, y, z, air) && rand::random::<f32>() < 0.3 {
                 if let Some(drop) = block_drop(old) {
                     let vx = (rand::random::<f64>() - 0.5) * 0.3;
@@ -3661,6 +4074,10 @@ impl Core {
                     self.spawn_item(drop, x as f64 + 0.5, y as f64 + 0.25, z as f64 + 0.5, vx, 0.2, vz);
                 }
             }
+        }
+        for (x, y, z) in chain_tnt {
+            let fuse = 10 + (rand::random::<u32>() % 20) as u64;
+            self.primed_tnt.entry((x, y, z)).or_insert(self.tick_count + fuse);
         }
         let conns: Vec<u64> = self.players.keys().copied().collect();
         for conn in conns {
@@ -4811,6 +5228,7 @@ impl Core {
         self.tick_players();
         self.tick_chunk_sending();
         self.tick_scheduled();
+        self.tick_redstone_components();
         self.tick_weather();
         self.tick_evict();
         if self.tick_count % 20 == 0 {
@@ -5212,6 +5630,10 @@ fn is_plant_support(state: u32) -> bool {
 /// Item dropped when a block is broken in survival (simplified loot table).
 fn block_drop(state: u32) -> Option<ItemStack> {
     let name = data::block_name(state)?;
+    // The upper half of a door does not drop an item.
+    if name.ends_with("_door") && prop_value(state, "half") == Some("upper") {
+        return None;
+    }
     let dropped = match name {
         "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air" | "minecraft:water" | "minecraft:lava"
         | "minecraft:fire" | "minecraft:soul_fire" => return None,
@@ -5249,6 +5671,45 @@ fn placed_state_for(item_name: &str, face: i32, yaw: f32) -> Option<u32> {
     }
     let default = data::block_default(item_name)?;
     let short = item_name.strip_prefix("minecraft:").unwrap_or(item_name);
+    if short.ends_with("_button") {
+        let (btn_face, btn_facing) = match face {
+            0 => ("ceiling", stairs_facing(yaw)),
+            1 => ("floor", stairs_facing(yaw)),
+            2 => ("wall", "north"),
+            3 => ("wall", "south"),
+            4 => ("wall", "west"),
+            5 => ("wall", "east"),
+            _ => ("wall", "north"),
+        };
+        if let Some(state) = data::block_state(item_name, &[("face", btn_face), ("facing", btn_facing), ("powered", "false")]) {
+            return Some(state);
+        }
+    }
+    if item_name == "minecraft:repeater" {
+        if let Some(state) = data::block_state(
+            "minecraft:repeater",
+            &[("delay", "1"), ("facing", stairs_facing(yaw)), ("locked", "false"), ("powered", "false")],
+        ) {
+            return Some(state);
+        }
+    }
+    if short.ends_with("_trapdoor") {
+        let half = if face == 0 { "top" } else { "bottom" };
+        if let Some(state) = data::block_state(
+            item_name,
+            &[("facing", stairs_facing(yaw)), ("half", half), ("open", "false"), ("powered", "false"), ("waterlogged", "false")],
+        ) {
+            return Some(state);
+        }
+    }
+    if short.ends_with("_fence_gate") {
+        if let Some(state) = data::block_state(
+            item_name,
+            &[("facing", stairs_facing(yaw)), ("in_wall", "false"), ("open", "false"), ("powered", "false")],
+        ) {
+            return Some(state);
+        }
+    }
     if short.ends_with("_log") || short.ends_with("_wood") || short.ends_with("_stem") || short.ends_with("_hyphae") {
         let axis = match face {
             0 | 1 => "y",
@@ -5276,6 +5737,47 @@ fn placed_state_for(item_name: &str, face: i32, yaw: f32) -> Option<u32> {
         }
     }
     Some(default)
+}
+
+/// Property value of a block state (`key=value` pairs sorted by key).
+fn prop_value(state: u32, key: &str) -> Option<&'static str> {
+    let (_, props) = data::block_state_info(state)?;
+    for pair in props.split(',') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == key {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+/// Copy of a block state with the given properties replaced or appended.
+fn state_with_props(state: u32, updates: &[(&str, &str)]) -> Option<u32> {
+    let (name, props) = data::block_state_info(state)?;
+    let mut pairs: Vec<(&str, &str)> = props
+        .split(',')
+        .filter_map(|pair| pair.split_once('='))
+        .collect();
+    for &(key, value) in updates {
+        if let Some(slot) = pairs.iter_mut().find(|(k, _)| *k == key) {
+            slot.1 = value;
+        } else {
+            pairs.push((key, value));
+        }
+    }
+    data::block_state(name, &pairs)
+}
+
+/// Horizontal unit offset of a repeater's output side.
+fn repeater_facing_delta(state: u32) -> (i32, i32) {
+    match prop_value(state, "facing") {
+        Some("north") => (0, -1),
+        Some("south") => (0, 1),
+        Some("west") => (-1, 0),
+        Some("east") => (1, 0),
+        _ => (0, -1),
+    }
 }
 
 /// Stairs face the player. Yaw 0 looks toward +Z (south), 90 toward -X (west).
