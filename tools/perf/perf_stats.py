@@ -2,17 +2,17 @@
 """Mesure les stats de performance d'Aether Server dans plusieurs situations.
 
 Situations mesurees :
-  1. Demarrage (temps jusqu'au port ouvert, RAM/CPU apres 5 s)
-  2. Repos (inactif 15 s)
-  3. Monde default avec 1 joueur puis 5 joueurs (ping status + login hors-ligne)
+  1. Demarrage (temps jusqu'au port ouvert, RAM/CPU)
+  2. Repos (inactif)
+  3. Monde default avec 1, 5 et 10 joueurs (login hors-ligne complet)
   4. Monde flat avec 5 joueurs
+  5. Monde default, distance de vue 8, 5 joueurs
 
-Les chiffres TPS/MSpt viennent de la commande console `metrics`.
-La RAM/CPU viennent de la commande PowerShell Get-Process.
+Chiffres TPS/MSpt : commande console `metrics`.
+RAM/CPU : PowerShell Get-Process (WorkingSet64, CPU total).
 """
 
 import json
-import os
 import socket
 import struct
 import subprocess
@@ -24,7 +24,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / "target" / "release" / "aether-server.exe"
 OUT = Path(__file__).resolve().with_name("perf_results.json")
-DIFFICULTIES = ["peaceful", "easy", "normal", "hard"]
 PROTOCOL = 777
 
 
@@ -37,6 +36,7 @@ def free_port():
 
 
 def varint(n):
+    n &= 0xFFFFFFFF
     out = b""
     while True:
         b = n & 0x7F
@@ -48,45 +48,16 @@ def varint(n):
             return out
 
 
-def read_varint(sock):
+def read_varint_buf(b, i=0):
     num = 0
     shift = 0
     while True:
-        b = sock.recv(1)
-        if not b:
-            raise EOFError("closed")
-        num |= (b[0] & 0x7F) << shift
-        if not b[0] & 0x80:
-            return num
-        shift += 7
-
-
-def packet(pid, payload):
-    body = varint(pid) + payload
-    return varint(len(body)) + body
-
-
-def read_frame(sock):
-    length = read_varint(sock)
-    data = b""
-    while len(data) < length:
-        chunk = sock.recv(length - len(data))
-        if not chunk:
-            raise EOFError("closed")
-        data += chunk
-    rest = data
-    # decode varint id
-    num = 0
-    shift = 0
-    i = 0
-    while True:
-        b = rest[i]
-        num |= (b & 0x7F) << shift
+        c = b[i]
         i += 1
-        if not b & 0x80:
-            break
+        num |= (c & 0x7F) << shift
+        if not c & 0x80:
+            return num, i
         shift += 7
-    return num, rest[i:]
 
 
 def mc_string(s):
@@ -94,34 +65,113 @@ def mc_string(s):
     return varint(len(b)) + b
 
 
-def status_ping(port):
-    with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
-        s.sendall(packet(0x00, varint(PROTOCOL) + mc_string("127.0.0.1") + struct.pack(">H", port) + varint(1)))
-        s.sendall(packet(0x00))
-        _, payload = read_frame(s)
-        return json.loads(payload[varint_length(payload):].decode())
+class Frame:
+    def __init__(self, sock, threshold=-1):
+        self.s = sock
+        self.threshold = threshold
+
+    def recv_exact(self, n):
+        data = b""
+        while len(data) < n:
+            chunk = self.s.recv(n - len(data))
+            if not chunk:
+                raise EOFError("closed")
+            data += chunk
+        return data
+
+    def read_varint(self):
+        num = 0
+        shift = 0
+        while True:
+            c = self.recv_exact(1)[0]
+            num |= (c & 0x7F) << shift
+            if not c & 0x80:
+                return num
+            shift += 7
+
+    def read_packet(self):
+        length = self.read_varint()
+        body = self.recv_exact(length)
+        if self.threshold >= 0:
+            dlen, i = read_varint_buf(body)
+            if dlen == 0:
+                body = body[i:]
+            else:
+                body = zlib.decompress(body[i:])
+        pid, i = read_varint_buf(body)
+        return pid, body[i:]
+
+    def send(self, pid, payload=b""):
+        body = varint(pid) + payload
+        if self.threshold >= 0:
+            if len(body) >= self.threshold:
+                c = zlib.compress(body)
+                inner = varint(len(body)) + c
+            else:
+                inner = varint(0) + body
+        else:
+            inner = body
+        self.s.sendall(varint(len(inner)) + inner)
 
 
-def varint_length(b):
-    i = 0
-    while b[i] & 0x80:
-        i += 1
-    return i + 1
-
-
-def login(port, name, timeout=10):
-    """Handshake + login hors-ligne. Retourne le socket connecte (drain en arriere-plan)."""
+def connect(port, timeout=5):
     s = socket.create_connection(("127.0.0.1", port), timeout=timeout)
-    s.sendall(packet(0x00, varint(PROTOCOL) + mc_string("127.0.0.1") + struct.pack(">H", port) + varint(2)))
-    s.sendall(packet(0x00, mc_string(name)))
-    s.sendall(packet(0x03, mc_string(name) + b"\x00" * 16))
-    s.settimeout(0.5)
-    # drain in background would need thread; keep simple: read until timeout
+    s.settimeout(timeout)
+    return s
+
+
+def status_ping(port):
+    with connect(port) as s:
+        f = Frame(s)
+        f.send(0x00, varint(PROTOCOL) + mc_string("localhost") + struct.pack(">H", port) + varint(1))
+        f.send(0x00)
+        pid, payload = f.read_packet()
+        # status_response: string json
+        ln, i = read_varint_buf(payload)
+        return json.loads(payload[i:i + ln].decode())
+
+
+def login(port, name, timeout=20):
+    """Connexion hors-ligne complete : login -> config -> play."""
+    s = connect(port, timeout)
+    f = Frame(s)
+    f.send(0x00, varint(PROTOCOL) + mc_string("localhost") + struct.pack(">H", port) + varint(2))
+    f.send(0x00, mc_string(name) + b"\x00" * 16)
+
+    # login: attendre LOGIN_FINISHED (2), gerer la compression (3)
+    while True:
+        pid, _ = f.read_packet()
+        if pid == 3:
+            threshold, _ = read_varint_buf(_)
+            f.threshold = threshold
+        elif pid == 2:
+            break
+        elif pid == 0:
+            raise RuntimeError("login disconnect")
+    f.send(0x03)
+
+    # configuration
+    while True:
+        pid, payload = f.read_packet()
+        if pid == 15:  # SELECT_KNOWN_PACKS -> repondre liste vide
+            f.send(0x07, varint(0))
+        elif pid == 3:  # FINISH_CONFIGURATION
+            f.send(0x03)
+            break
+        elif pid == 2:
+            raise RuntimeError("config disconnect")
+
+    # play : lire les paquets jusqu'au batch de chunks
+    s.settimeout(timeout)
+    while True:
+        pid, _ = f.read_packet()
+        if pid == 9:  # CHUNK_BATCH_FINISHED
+            break
+    s.settimeout(1.0)
     return s
 
 
 def cpu_ram(pid):
-    """RAM (MB) et CPU total (secondes) du processus via PowerShell."""
     ps = (
         "$p = Get-Process -Id %d -ErrorAction SilentlyContinue; "
         "if ($p) { Write-Output \"$($p.WorkingSet64) $($p.CPU)\" }" % pid
@@ -139,14 +189,36 @@ def kill_tree(proc):
                    capture_output=True, timeout=20)
 
 
-def run_case(name, level_type="default", players=0, view=4, rest=15, world_name=None):
+def parse_metrics(lines):
+    """Extrait tps, mspt_avg, mspt_p95, online, chunks_sent, packets_out."""
+    out = {}
+    for line in lines:
+        if "MetricsSnapshot" in line:
+            for key in ("tps", "mspt_avg", "mspt_p95", "online", "chunks_sent", "packets_out", "logins_total"):
+                i = line.find(key + ":")
+                if i >= 0:
+                    rest = line[i + len(key) + 1:].strip()
+                    if rest.startswith("{"):
+                        continue
+                    val = rest.split(",")[0].split(" ")[0]
+                    try:
+                        out[key] = float(val)
+                    except ValueError:
+                        pass
+    return out
+
+
+def run_case(name, level_type="default", players=0, view=4, rest=12):
     port = free_port()
-    work = ROOT / "world" if world_name is None else ROOT / world_name
+    work = ROOT / "world" if level_type == "default" else ROOT / "world"
     work.mkdir(parents=True, exist_ok=True)
-    # clean world to measure fresh generation
-    for child in work.glob("*"):
+    # monde neuf pour chaque cas
+    for child in work.rglob("*"):
         if child.is_file():
-            child.unlink()
+            try:
+                child.unlink()
+            except OSError:
+                pass
     conf = ROOT / f".perf_{name}.toml"
     conf.write_text(
         f'bind = "127.0.0.1:{port}"\n'
@@ -185,7 +257,6 @@ def run_case(name, level_type="default", players=0, view=4, rest=15, world_name=
             proc.stdin.write(line + "\n")
             proc.stdin.flush()
 
-    # attendre que le port soit ouvert
     while time.time() - start < 30:
         try:
             socket.create_connection(("127.0.0.1", port), timeout=0.3).close()
@@ -200,7 +271,6 @@ def run_case(name, level_type="default", players=0, view=4, rest=15, world_name=
     ram_idle2, cpu1 = cpu_ram(proc.pid)
     cpu_idle_pct = (cpu1 - cpu0) / 5.0 * 100.0 if cpu1 is not None else None
 
-    # ping status
     pings = 0
     for _ in range(10):
         try:
@@ -214,22 +284,20 @@ def run_case(name, level_type="default", players=0, view=4, rest=15, world_name=
     for i in range(players):
         try:
             conns.append(login(port, f"Perf{i:02d}"))
-        except Exception:
-            pass
-    time.sleep(rest)
+        except Exception as exc:
+            print("  login echec", i, repr(exc), flush=True)
 
-    # demander les metriques console
+    t_join = time.time()
+    time.sleep(rest)
+    send("metrics")
+    time.sleep(0.7)
+    send("list")
+    time.sleep(0.5)
+    ram_load, cpu2 = cpu_ram(proc.pid)
+    cpu_load_pct = (cpu2 - cpu1) / max(time.time() - t_join, 1) * 100.0 if cpu2 is not None else None
     send("metrics")
     time.sleep(0.6)
-    send("list")
-    time.sleep(0.4)
-    ram_load, cpu2 = cpu_ram(proc.pid)
-    cpu_load_pct = (cpu2 - cpu1) / max(rest, 1) * 100.0 if cpu2 is not None else None
 
-    send("metrics")
-    time.sleep(0.5)
-
-    # arreter proprement
     send("stop")
     try:
         out, _ = proc.communicate(timeout=15)
@@ -247,12 +315,8 @@ def run_case(name, level_type="default", players=0, view=4, rest=15, world_name=
     except OSError:
         pass
 
-    # parse des lignes metrics
-    metrics = []
-    for line in out.splitlines():
-        if "metrics:" in line:
-            metrics.append(line.split("metrics:", 1)[1].strip())
-
+    lines = out.splitlines()
+    metrics = parse_metrics(lines)
     res = {
         "name": name,
         "level_type": level_type,
@@ -260,10 +324,9 @@ def run_case(name, level_type="default", players=0, view=4, rest=15, world_name=
         "view_distance": view,
         "boot_seconds": round(boot, 2),
         "ram_idle_mb": round(ram_idle, 1) if ram_idle else None,
-        "ram_idle_after_mb": round(ram_idle2, 1) if ram_idle2 else None,
         "ram_load_mb": round(ram_load, 1) if ram_load else None,
-        "cpu_idle_pct": round(cpu_idle_pct, 1) if cpu_idle_pct is not None else None,
-        "cpu_load_pct": round(cpu_load_pct, 1) if cpu_load_pct is not None else None,
+        "cpu_idle_pct": round(cpu_idle_pct, 2) if cpu_idle_pct is not None else None,
+        "cpu_load_pct": round(cpu_load_pct, 2) if cpu_load_pct is not None else None,
         "pings_ok": pings,
         "metrics": metrics,
     }
@@ -274,11 +337,12 @@ def run_case(name, level_type="default", players=0, view=4, rest=15, world_name=
 def main():
     results = []
     cases = [
-        ("idle_default", dict(level_type="default", players=0, rest=15)),
-        ("1player_default", dict(level_type="default", players=1, rest=15)),
-        ("5players_default", dict(level_type="default", players=5, rest=15)),
-        ("5players_flat", dict(level_type="flat", players=5, rest=15)),
-        ("5players_view8", dict(level_type="default", players=5, view=8, rest=20)),
+        ("idle", dict(level_type="default", players=0, rest=12)),
+        ("1p_default", dict(level_type="default", players=1, rest=12)),
+        ("5p_default", dict(level_type="default", players=5, rest=12)),
+        ("10p_default", dict(level_type="default", players=10, rest=15)),
+        ("5p_flat", dict(level_type="flat", players=5, rest=12)),
+        ("5p_view8", dict(level_type="default", players=5, view=8, rest=15)),
     ]
     for name, kw in cases:
         try:
