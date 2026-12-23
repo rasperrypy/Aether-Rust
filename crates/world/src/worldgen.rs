@@ -866,6 +866,8 @@ pub fn generate_chunk(cx: i32, cz: i32, ids: &KnownIds, seed: i64) -> Chunk {
         light: None,
         entities: Vec::new(),
         had_entities: false,
+        block_entities: Vec::new(),
+        had_block_entities: false,
         dirty: false,
         original: None,
     }

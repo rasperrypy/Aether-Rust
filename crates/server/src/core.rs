@@ -97,7 +97,6 @@ struct Mob {
 
 /// An arrow shot by a skeleton.
 struct Arrow {
-    entity_id: i32,
     x: f64,
     y: f64,
     z: f64,
@@ -2327,7 +2326,7 @@ impl Core {
         let damage = self.hostile_damage(base_damage);
         self.arrows.insert(
             eid,
-            Arrow { entity_id: eid, x: from.0, y: from.1, z: from.2, vx, vy, vz, damage, age: 0 },
+            Arrow { x: from.0, y: from.1, z: from.2, vx, vy, vz, damage, age: 0 },
         );
         let arrow_type = data::entity_type_id("minecraft:arrow").unwrap_or(0);
         let yaw = (-dx).atan2(dz).to_degrees() as f32;
@@ -2484,7 +2483,7 @@ impl Core {
                 3 => 20.0,
                 _ => 0.0,
             };
-            let damage = base * (1.0 - d / 6.0);
+            let damage = (base * (1.0 - d / 6.0)) as f32;
             if damage > 0.0 {
                 self.damage_player(conn, damage, "was blown up by Creeper", false);
             }
@@ -2523,6 +2522,7 @@ impl Core {
 
     fn tick_mob(&mut self, eid: i32) {
         let Some(mut m) = self.mobs.remove(&eid) else { return };
+        let speed = m.kind.speed;
         let despawn = if m.kind.hostile { 128.0 } else { 96.0 };
         let seen = self
             .players
@@ -2569,7 +2569,7 @@ impl Core {
             let dz = tz - m.z;
             let dy = ty - m.y;
             let dist = (dx * dx + dy * dy + dz * dz).sqrt();
-            let desired = (-dx).atan2(dz).to_degrees();
+            let desired = (-dx).atan2(dz).to_degrees() as f32;
             let diff = (desired - m.yaw + 540.0).rem_euclid(360.0) - 180.0;
             m.yaw = (m.yaw + diff.clamp(-20.0, 20.0)).rem_euclid(360.0);
             let mut exploded = false;
@@ -2605,7 +2605,7 @@ impl Core {
                     m.attack_cooldown = m.kind.attack_interval;
                 } else if dist > 7.0 || !sight {
                     self.move_mob_ground(&mut m);
-                    self.step_mob(&mut m, dx, dz, m.kind.speed);
+                    self.step_mob(&mut m, dx, dz, speed);
                 }
             } else if dist <= 1.9 {
                 if m.attack_cooldown == 0 {
@@ -2618,7 +2618,7 @@ impl Core {
                 }
             } else {
                 self.move_mob_ground(&mut m);
-                self.step_mob(&mut m, dx, dz, m.kind.speed);
+                self.step_mob(&mut m, dx, dz, speed);
             }
         } else {
             // Wandering AI (passive mobs and hostile mobs without a target).
@@ -2638,7 +2638,7 @@ impl Core {
                 let diff = (m.target_yaw - m.yaw + 540.0).rem_euclid(360.0) - 180.0;
                 m.yaw = (m.yaw + diff.clamp(-15.0, 15.0)).rem_euclid(360.0);
                 let rad = (m.yaw as f64).to_radians();
-                if !self.step_mob(&mut m, -rad.sin(), rad.cos(), m.kind.speed) {
+                if !self.step_mob(&mut m, -rad.sin(), rad.cos(), speed) {
                     m.target_yaw = (m.yaw + 90.0 + rand::random::<f32>() * 180.0).rem_euclid(360.0);
                     m.ai_timer = m.ai_timer.min(10);
                 }

@@ -65,6 +65,11 @@ pub struct Chunk {
     /// True when the chunk's on-disk entity list was not empty at the last
     /// load or save, so a later save must rewrite (or clear) that list.
     pub had_entities: bool,
+    /// Block entity NBT compounds loaded from disk (`block_entities` list).
+    pub block_entities: Vec<Compound>,
+    /// True when the chunk's on-disk block entity list was not empty at the
+    /// last load or save.
+    pub had_block_entities: bool,
     pub dirty: bool,
     /// Original disk NBT compound when the chunk was loaded from a region
     /// file, so that fields Aether does not model are preserved on save.
@@ -93,6 +98,8 @@ impl Chunk {
             light: None,
             entities: Vec::new(),
             had_entities: false,
+            block_entities: Vec::new(),
+            had_block_entities: false,
             dirty: false,
             original: None,
         }
@@ -467,6 +474,18 @@ impl World {
         region_dir: &Path,
         entities: &HashMap<(i32, i32), Vec<Tag>>,
     ) -> Result<usize, StorageError> {
+        self.save_dirty_with_extra(region_dir, entities, &HashMap::new())
+    }
+
+    /// Saves dirty chunks plus chunks holding live entities or block entities.
+    /// `block_entities` maps chunk coordinates to the NBT compounds (with
+    /// `x`, `y`, `z`, `id` and data) of the chunk `block_entities` list.
+    pub fn save_dirty_with_extra(
+        &mut self,
+        region_dir: &Path,
+        entities: &HashMap<(i32, i32), Vec<Tag>>,
+        block_entities: &HashMap<(i32, i32), Vec<Tag>>,
+    ) -> Result<usize, StorageError> {
         // Entities that walked into a chunk which is no longer in memory need
         // that chunk back so their data can be written into its NBT.
         let missing: Vec<(i32, i32)> = entities
@@ -484,7 +503,9 @@ impl World {
             .filter(|c| {
                 c.dirty
                     || c.had_entities
+                    || c.had_block_entities
                     || entities.get(&(c.x, c.z)).map(|list| !list.is_empty()).unwrap_or(false)
+                    || block_entities.get(&(c.x, c.z)).map(|list| !list.is_empty()).unwrap_or(false)
             })
             .map(|c| (c.x, c.z))
             .collect();
@@ -496,15 +517,17 @@ impl World {
         for (cx, cz) in &dirty {
             let existing = self.chunks.get(&(*cx, *cz)).and_then(|c| c.original.clone());
             let list = entities.get(&(*cx, *cz)).cloned().unwrap_or_default();
-            let nbt = self.chunk_nbt_with_entities(*cx, *cz, existing.as_ref(), &list);
+            let blocks = block_entities.get(&(*cx, *cz)).cloned().unwrap_or_default();
+            let nbt = self.chunk_nbt_with_extras(*cx, *cz, existing.as_ref(), &list, &blocks);
             payloads.push((*cx, *cz, aether_nbt::write_root("", &nbt)));
-            written.push((*cx, *cz, nbt, !list.is_empty()));
+            written.push((*cx, *cz, nbt, !list.is_empty(), !blocks.is_empty()));
         }
         let saved = storage::save_chunks(region_dir, &payloads)?;
-        for (cx, cz, nbt, has_entities) in written {
+        for (cx, cz, nbt, has_entities, has_blocks) in written {
             if let Some(chunk) = self.chunks.get_mut(&(cx, cz)) {
                 chunk.dirty = false;
                 chunk.had_entities = has_entities;
+                chunk.had_block_entities = has_blocks;
                 chunk.original = Some(nbt);
             }
         }
@@ -516,6 +539,14 @@ impl World {
     pub fn take_chunk_entities(&mut self, cx: i32, cz: i32) -> Vec<Compound> {
         match self.chunks.get_mut(&(cx, cz)) {
             Some(chunk) => std::mem::take(&mut chunk.entities),
+            None => Vec::new(),
+        }
+    }
+
+    /// Removes and returns the block entity NBT stored with a chunk.
+    pub fn take_chunk_block_entities(&mut self, cx: i32, cz: i32) -> Vec<Compound> {
+        match self.chunks.get_mut(&(cx, cz)) {
+            Some(chunk) => std::mem::take(&mut chunk.block_entities),
             None => Vec::new(),
         }
     }
@@ -555,6 +586,16 @@ impl World {
 
     /// Payload (without packet id) of `level_chunk_with_light`.
     pub fn chunk_payload(&self, cx: i32, cz: i32) -> Vec<u8> {
+        self.chunk_payload_with_blocks(cx, cz, &[])
+    }
+
+    /// Chunk payload with block entities: `(packed_xz, y, type id, data NBT)`.
+    pub fn chunk_payload_with_blocks(
+        &self,
+        cx: i32,
+        cz: i32,
+        blocks: &[(u8, i16, i32, Tag)],
+    ) -> Vec<u8> {
         let generated;
         let chunk: &Chunk = match self.chunks.get(&(cx, cz)) {
             Some(chunk) => chunk,
@@ -583,7 +624,13 @@ impl World {
         }
         w.write_varint(sections.len() as i32);
         w.write_raw(&sections);
-        w.write_varint(0); // block entities
+        w.write_varint(blocks.len() as i32);
+        for (xz, y, kind, data) in blocks {
+            w.write_u8(*xz);
+            w.write_i16(*y);
+            w.write_varint(*kind);
+            w.write_nbt(data);
+        }
         if self.is_flat() && chunk.light.is_none() {
             write_flat_light_data(&mut w);
         } else {
@@ -609,6 +656,16 @@ impl World {
         w.into_inner().to_vec()
     }
 
+    /// Full chunk packet including block entities for the packet's block
+    /// entity list.
+    pub fn chunk_packet_with_blocks(&self, cx: i32, cz: i32, blocks: &[(u8, i16, i32, Tag)]) -> Vec<u8> {
+        let payload = self.chunk_payload_with_blocks(cx, cz, blocks);
+        let mut w = Writer::with_capacity(payload.len() + 5);
+        w.write_varint(ids::play_clientbound::LEVEL_CHUNK_WITH_LIGHT);
+        w.write_raw(&payload);
+        w.into_inner().to_vec()
+    }
+
     // -----------------------------------------------------------------------
     // Anvil (26.3) chunk NBT
     // -----------------------------------------------------------------------
@@ -616,7 +673,7 @@ impl World {
     /// Builds the 26.3 chunk NBT compound (the contents of a region chunk).
     /// When `existing` is given, unknown keys from it are preserved.
     pub fn chunk_nbt(&self, cx: i32, cz: i32, existing: Option<&Compound>) -> Compound {
-        self.chunk_nbt_inner(cx, cz, existing, None)
+        self.chunk_nbt_inner(cx, cz, existing, None, None)
     }
 
     /// Chunk NBT with an explicit `entities` list (live mobs and item
@@ -628,7 +685,19 @@ impl World {
         existing: Option<&Compound>,
         entities: &[Tag],
     ) -> Compound {
-        self.chunk_nbt_inner(cx, cz, existing, Some(entities))
+        self.chunk_nbt_inner(cx, cz, existing, Some(entities), None)
+    }
+
+    /// Chunk NBT with explicit `entities` and `block_entities` lists.
+    pub fn chunk_nbt_with_extras(
+        &self,
+        cx: i32,
+        cz: i32,
+        existing: Option<&Compound>,
+        entities: &[Tag],
+        block_entities: &[Tag],
+    ) -> Compound {
+        self.chunk_nbt_inner(cx, cz, existing, Some(entities), Some(block_entities))
     }
 
     fn chunk_nbt_inner(
@@ -637,6 +706,7 @@ impl World {
         cz: i32,
         existing: Option<&Compound>,
         entities: Option<&[Tag]>,
+        block_entities: Option<&[Tag]>,
     ) -> Compound {
         let generated;
         let chunk: &Chunk = match self.chunks.get(&(cx, cz)) {
@@ -744,7 +814,16 @@ impl World {
             "PostProcessing",
             Tag::List((0..SECTIONS).map(|_| Tag::List(vec![])).collect()),
         );
-        root.insert("block_entities", Tag::List(vec![]));
+        match block_entities {
+            Some(list) => {
+                root.insert("block_entities", Tag::List(list.to_vec()));
+            }
+            None => {
+                if !root.contains("block_entities") {
+                    root.insert("block_entities", Tag::List(vec![]));
+                }
+            }
+        }
         match entities {
             Some(list) => {
                 root.insert("entities", Tag::List(list.to_vec()));
@@ -856,6 +935,12 @@ impl Chunk {
             .map(|list| list.iter().filter_map(|t| t.as_compound().cloned()).collect())
             .unwrap_or_default();
         let had_entities = !entities.is_empty();
+        let block_entities: Vec<Compound> = root
+            .get("block_entities")
+            .and_then(|t| t.as_list())
+            .map(|list| list.iter().filter_map(|t| t.as_compound().cloned()).collect())
+            .unwrap_or_default();
+        let had_block_entities = !block_entities.is_empty();
         Some(Chunk {
             x: cx,
             z: cz,
@@ -864,6 +949,8 @@ impl Chunk {
             light: None,
             entities,
             had_entities,
+            block_entities,
+            had_block_entities,
             dirty: false,
             original: Some(root.clone()),
         })

@@ -1,0 +1,1275 @@
+shaped	minecraft:acacia_boat	1	2	#.####	#=minecraft:acacia_planks
+shaped	minecraft:acacia_door	3	3	######	#=minecraft:acacia_planks
+shaped	minecraft:acacia_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:acacia_planks
+shaped	minecraft:acacia_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:acacia_planks
+shaped	minecraft:acacia_hanging_sign	6	3	X.X######	#=minecraft:stripped_acacia_log|X=minecraft:iron_chain
+shaped	minecraft:acacia_pressure_plate	1	1	##	#=minecraft:acacia_planks
+shaped	minecraft:acacia_shelf	6	3	###...###	#=minecraft:stripped_acacia_log
+shaped	minecraft:acacia_sign	3	3	######.X.	#=minecraft:acacia_planks|X=minecraft:stick
+shaped	minecraft:acacia_slab	6	1	###	#=minecraft:acacia_planks
+shaped	minecraft:acacia_stairs	4	3	#..##.###	#=minecraft:acacia_planks
+shaped	minecraft:acacia_trapdoor	2	2	######	#=minecraft:acacia_planks
+shaped	minecraft:acacia_wood	3	2	####	#=minecraft:acacia_log
+shaped	minecraft:activator_rail	6	3	XSXX#XXSX	#=minecraft:redstone_torch|S=minecraft:stick|X=minecraft:iron_ingot
+shaped	minecraft:amethyst_block	1	2	####	#=minecraft:amethyst_shard
+shaped	minecraft:andesite_slab	6	1	###	#=minecraft:andesite
+shaped	minecraft:andesite_stairs	4	3	#..##.###	#=minecraft:andesite
+shaped	minecraft:andesite_wall	6	2	######	#=minecraft:andesite
+shaped	minecraft:anvil	1	3	III.i.iii	I=minecraft:iron_block|i=minecraft:iron_ingot
+shaped	minecraft:armor_stand	1	3	///././_/	/=minecraft:stick|_=minecraft:smooth_stone_slab
+shaped	minecraft:arrow	4	3	X#Y	#=minecraft:stick|X=minecraft:flint|Y=minecraft:feather
+shaped	minecraft:bamboo_door	3	3	######	#=minecraft:bamboo_planks
+shaped	minecraft:bamboo_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:bamboo_planks
+shaped	minecraft:bamboo_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:bamboo_planks
+shaped	minecraft:bamboo_hanging_sign	6	3	X.X######	#=minecraft:stripped_bamboo_block|X=minecraft:iron_chain
+shaped	minecraft:bamboo_mosaic	1	2	##	#=minecraft:bamboo_slab
+shaped	minecraft:bamboo_mosaic_slab	6	1	###	#=minecraft:bamboo_mosaic
+shaped	minecraft:bamboo_mosaic_stairs	4	3	#..##.###	#=minecraft:bamboo_mosaic
+shaped	minecraft:bamboo_pressure_plate	1	1	##	#=minecraft:bamboo_planks
+shaped	minecraft:bamboo_raft	1	2	#.####	#=minecraft:bamboo_planks
+shaped	minecraft:bamboo_shelf	6	3	###...###	#=minecraft:stripped_bamboo_block
+shaped	minecraft:bamboo_sign	3	3	######.X.	#=minecraft:bamboo_planks|X=minecraft:stick
+shaped	minecraft:bamboo_slab	6	1	###	#=minecraft:bamboo_planks
+shaped	minecraft:bamboo_stairs	4	3	#..##.###	#=minecraft:bamboo_planks
+shaped	minecraft:bamboo_trapdoor	2	2	######	#=minecraft:bamboo_planks
+shaped	minecraft:barrel	1	3	PSPP.PPSP	P=#minecraft:planks|S=#minecraft:wooden_slabs
+shaped	minecraft:beacon	1	3	GGGGSGOOO	G=minecraft:glass|O=minecraft:obsidian|S=minecraft:nether_star
+shaped	minecraft:beehive	1	3	PPPHHHPPP	H=minecraft:honeycomb|P=#minecraft:planks
+shaped	minecraft:birch_boat	1	2	#.####	#=minecraft:birch_planks
+shaped	minecraft:birch_door	3	3	######	#=minecraft:birch_planks
+shaped	minecraft:birch_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:birch_planks
+shaped	minecraft:birch_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:birch_planks
+shaped	minecraft:birch_hanging_sign	6	3	X.X######	#=minecraft:stripped_birch_log|X=minecraft:iron_chain
+shaped	minecraft:birch_pressure_plate	1	1	##	#=minecraft:birch_planks
+shaped	minecraft:birch_shelf	6	3	###...###	#=minecraft:stripped_birch_log
+shaped	minecraft:birch_sign	3	3	######.X.	#=minecraft:birch_planks|X=minecraft:stick
+shaped	minecraft:birch_slab	6	1	###	#=minecraft:birch_planks
+shaped	minecraft:birch_stairs	4	3	#..##.###	#=minecraft:birch_planks
+shaped	minecraft:birch_trapdoor	2	2	######	#=minecraft:birch_planks
+shaped	minecraft:birch_wood	3	2	####	#=minecraft:birch_log
+shaped	minecraft:black_banner	1	3	######.|.	#=minecraft:black_wool||=minecraft:stick
+shaped	minecraft:black_bed	1	2	###XXX	#=minecraft:black_wool|X=#minecraft:planks
+shaped	minecraft:black_carpet	3	1	##	#=minecraft:black_wool
+shaped	minecraft:black_concrete_slab	6	1	###	#=minecraft:black_concrete
+shaped	minecraft:black_concrete_stairs	4	3	#..##.###	#=minecraft:black_concrete
+shaped	minecraft:black_cushion	1	1	###	#=minecraft:black_wool_slab
+shaped	minecraft:black_harness	1	2	LLLG#G	#=minecraft:black_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:black_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:black_dye
+shaped	minecraft:black_stained_glass_pane	16	2	######	#=minecraft:black_stained_glass
+shaped	minecraft:black_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:black_dye
+shaped	minecraft:black_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:black_dye
+shaped	minecraft:black_wool_slab	6	1	###	#=minecraft:black_wool
+shaped	minecraft:black_wool_stairs	4	3	#..##.###	#=minecraft:black_wool
+shaped	minecraft:blackstone_slab	6	1	###	#=minecraft:blackstone
+shaped	minecraft:blackstone_stairs	4	3	#..##.###	#=minecraft:blackstone
+shaped	minecraft:blackstone_wall	6	2	######	#=minecraft:blackstone
+shaped	minecraft:blast_furnace	1	3	IIIIXI###	#=minecraft:smooth_stone|I=minecraft:iron_ingot|X=minecraft:furnace
+shaped	minecraft:blue_banner	1	3	######.|.	#=minecraft:blue_wool||=minecraft:stick
+shaped	minecraft:blue_bed	1	2	###XXX	#=minecraft:blue_wool|X=#minecraft:planks
+shaped	minecraft:blue_carpet	3	1	##	#=minecraft:blue_wool
+shaped	minecraft:blue_concrete_slab	6	1	###	#=minecraft:blue_concrete
+shaped	minecraft:blue_concrete_stairs	4	3	#..##.###	#=minecraft:blue_concrete
+shaped	minecraft:blue_cushion	1	1	###	#=minecraft:blue_wool_slab
+shaped	minecraft:blue_harness	1	2	LLLG#G	#=minecraft:blue_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:blue_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:blue_dye
+shaped	minecraft:blue_stained_glass_pane	16	2	######	#=minecraft:blue_stained_glass
+shaped	minecraft:blue_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:blue_dye
+shaped	minecraft:blue_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:blue_dye
+shaped	minecraft:blue_wool_slab	6	1	###	#=minecraft:blue_wool
+shaped	minecraft:blue_wool_stairs	4	3	#..##.###	#=minecraft:blue_wool
+shaped	minecraft:bolt_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:copper_block,minecraft:waxed_copper_block|S=minecraft:bolt_armor_trim_smithing_template
+shaped	minecraft:bone_block	1	3	#########	#=minecraft:bone_meal
+shaped	minecraft:bookshelf	1	3	###XXX###	#=#minecraft:planks|X=minecraft:book
+shaped	minecraft:bow	1	3	.#X#.X.#X	#=minecraft:stick|X=minecraft:string
+shaped	minecraft:bowl	4	2	#.#.#.	#=#minecraft:planks
+shaped	minecraft:bread	1	1	###	#=minecraft:wheat
+shaped	minecraft:brewing_stand	1	2	.B.###	#=#minecraft:stone_crafting_materials|B=minecraft:blaze_rod
+shaped	minecraft:brick_slab	6	1	###	#=minecraft:bricks
+shaped	minecraft:brick_stairs	4	3	#..##.###	#=minecraft:bricks
+shaped	minecraft:brick_wall	6	2	######	#=minecraft:bricks
+shaped	minecraft:bricks	1	2	####	#=minecraft:brick
+shaped	minecraft:brown_banner	1	3	######.|.	#=minecraft:brown_wool||=minecraft:stick
+shaped	minecraft:brown_bed	1	2	###XXX	#=minecraft:brown_wool|X=#minecraft:planks
+shaped	minecraft:brown_carpet	3	1	##	#=minecraft:brown_wool
+shaped	minecraft:brown_concrete_slab	6	1	###	#=minecraft:brown_concrete
+shaped	minecraft:brown_concrete_stairs	4	3	#..##.###	#=minecraft:brown_concrete
+shaped	minecraft:brown_cushion	1	1	###	#=minecraft:brown_wool_slab
+shaped	minecraft:brown_harness	1	2	LLLG#G	#=minecraft:brown_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:brown_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:brown_dye
+shaped	minecraft:brown_stained_glass_pane	16	2	######	#=minecraft:brown_stained_glass
+shaped	minecraft:brown_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:brown_dye
+shaped	minecraft:brown_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:brown_dye
+shaped	minecraft:brown_wool_slab	6	1	###	#=minecraft:brown_wool
+shaped	minecraft:brown_wool_stairs	4	3	#..##.###	#=minecraft:brown_wool
+shaped	minecraft:brush	1	3	X#I	#=minecraft:copper_ingot|I=minecraft:stick|X=minecraft:feather
+shaped	minecraft:bucket	1	2	#.#.#.	#=minecraft:iron_ingot
+shaped	minecraft:bundle	1	2	-#	#=minecraft:leather|-=minecraft:string
+shaped	minecraft:cake	1	3	AAABEBCCC	A=minecraft:milk_bucket|B=minecraft:sugar|C=minecraft:wheat|E=#minecraft:eggs
+shaped	minecraft:calibrated_sculk_sensor	1	2	.#.#X#	#=minecraft:amethyst_shard|X=minecraft:sculk_sensor
+shaped	minecraft:campfire	1	3	.S.SCSLLL	C=#minecraft:coals|L=#minecraft:logs|S=minecraft:stick
+shaped	minecraft:candle	1	2	SH	H=minecraft:honeycomb|S=minecraft:string
+shaped	minecraft:carrot_on_a_stick	1	2	#..X	#=minecraft:fishing_rod|X=minecraft:carrot
+shaped	minecraft:cartography_table	1	3	@@####	#=#minecraft:planks|@=minecraft:paper
+shaped	minecraft:cauldron	1	3	#.##.####	#=minecraft:iron_ingot
+shaped	minecraft:cherry_boat	1	2	#.####	#=minecraft:cherry_planks
+shaped	minecraft:cherry_door	3	3	######	#=minecraft:cherry_planks
+shaped	minecraft:cherry_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:cherry_planks
+shaped	minecraft:cherry_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:cherry_planks
+shaped	minecraft:cherry_hanging_sign	6	3	X.X######	#=minecraft:stripped_cherry_log|X=minecraft:iron_chain
+shaped	minecraft:cherry_pressure_plate	1	1	##	#=minecraft:cherry_planks
+shaped	minecraft:cherry_shelf	6	3	###...###	#=minecraft:stripped_cherry_log
+shaped	minecraft:cherry_sign	3	3	######.X.	#=minecraft:cherry_planks|X=minecraft:stick
+shaped	minecraft:cherry_slab	6	1	###	#=minecraft:cherry_planks
+shaped	minecraft:cherry_stairs	4	3	#..##.###	#=minecraft:cherry_planks
+shaped	minecraft:cherry_trapdoor	2	2	######	#=minecraft:cherry_planks
+shaped	minecraft:cherry_wood	3	2	####	#=minecraft:cherry_log
+shaped	minecraft:chest	1	3	####.####	#=#minecraft:planks
+shaped	minecraft:chiseled_bookshelf	1	3	###XXX###	#=#minecraft:planks|X=#minecraft:wooden_slabs
+shaped	minecraft:chiseled_cinnabar	1	2	##	#=minecraft:cinnabar_slab
+shaped	minecraft:chiseled_copper	1	2	##	#=minecraft:cut_copper_slab
+shaped	minecraft:chiseled_deepslate	1	2	##	#=minecraft:cobbled_deepslate_slab
+shaped	minecraft:chiseled_nether_bricks	1	2	##	#=minecraft:nether_brick_slab
+shaped	minecraft:chiseled_polished_blackstone	1	2	##	#=minecraft:polished_blackstone_slab
+shaped	minecraft:chiseled_quartz_block	1	2	##	#=minecraft:quartz_slab
+shaped	minecraft:chiseled_red_sandstone	1	2	##	#=minecraft:red_sandstone_slab
+shaped	minecraft:chiseled_resin_bricks	1	2	##	#=minecraft:resin_brick_slab
+shaped	minecraft:chiseled_sandstone	1	2	##	#=minecraft:sandstone_slab
+shaped	minecraft:chiseled_stone_bricks	1	2	##	#=minecraft:stone_brick_slab
+shaped	minecraft:chiseled_sulfur	1	2	##	#=minecraft:sulfur_slab
+shaped	minecraft:chiseled_tuff	1	2	##	#=minecraft:tuff_slab
+shaped	minecraft:chiseled_tuff_bricks	1	2	##	#=minecraft:tuff_brick_slab
+shaped	minecraft:cinnabar_brick_slab	6	1	###	#=minecraft:cinnabar_bricks
+shaped	minecraft:cinnabar_brick_stairs	4	3	#..##.###	#=minecraft:cinnabar_bricks
+shaped	minecraft:cinnabar_brick_wall	6	2	######	#=minecraft:cinnabar_bricks
+shaped	minecraft:cinnabar_bricks	4	2	####	#=minecraft:polished_cinnabar
+shaped	minecraft:cinnabar_slab	6	1	###	#=minecraft:cinnabar
+shaped	minecraft:cinnabar_stairs	4	3	#..##.###	#=minecraft:cinnabar
+shaped	minecraft:cinnabar_wall	6	2	######	#=minecraft:cinnabar
+shaped	minecraft:clay	1	2	####	#=minecraft:clay_ball
+shaped	minecraft:clock	1	3	.#.#X#.#.	#=minecraft:gold_ingot|X=minecraft:redstone
+shaped	minecraft:coal_block	1	3	#########	#=minecraft:coal
+shaped	minecraft:coarse_dirt	4	2	DGGD	D=minecraft:dirt|G=minecraft:gravel
+shaped	minecraft:coast_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:cobblestone|S=minecraft:coast_armor_trim_smithing_template
+shaped	minecraft:cobbled_deepslate_slab	6	1	###	#=minecraft:cobbled_deepslate
+shaped	minecraft:cobbled_deepslate_stairs	4	3	#..##.###	#=minecraft:cobbled_deepslate
+shaped	minecraft:cobbled_deepslate_wall	6	2	######	#=minecraft:cobbled_deepslate
+shaped	minecraft:cobblestone_slab	6	1	###	#=minecraft:cobblestone
+shaped	minecraft:cobblestone_stairs	4	3	#..##.###	#=minecraft:cobblestone
+shaped	minecraft:cobblestone_wall	6	2	######	#=minecraft:cobblestone
+shaped	minecraft:comparator	1	3	.#.#X#III	#=minecraft:redstone_torch|I=minecraft:stone|X=minecraft:quartz
+shaped	minecraft:compass	1	3	.#.#X#.#.	#=minecraft:iron_ingot|X=minecraft:redstone
+shaped	minecraft:composter	1	3	#.##.####	#=#minecraft:wooden_slabs
+shaped	minecraft:conduit	1	3	####X####	#=minecraft:nautilus_shell|X=minecraft:heart_of_the_sea
+shaped	minecraft:cookie	8	1	#X#	#=minecraft:wheat|X=minecraft:cocoa_beans
+shaped	minecraft:copper_axe	1	3	XXX#.#	#=minecraft:stick|X=#minecraft:copper_tool_materials
+shaped	minecraft:copper_bars	16	2	######	#=minecraft:copper_ingot
+shaped	minecraft:copper_block	1	3	#########	#=minecraft:copper_ingot
+shaped	minecraft:copper_boots	1	2	X.XX.X	X=minecraft:copper_ingot
+shaped	minecraft:copper_bulb	4	3	.C.CBC.R.	B=minecraft:blaze_rod|C=minecraft:copper_block|R=minecraft:redstone
+shaped	minecraft:copper_chain	1	3	NIN	I=minecraft:copper_ingot|N=minecraft:copper_nugget
+shaped	minecraft:copper_chest	1	3	####X####	#=minecraft:copper_ingot|X=minecraft:chest
+shaped	minecraft:copper_chestplate	1	3	X.XXXXXXX	X=minecraft:copper_ingot
+shaped	minecraft:copper_door	3	3	######	#=minecraft:copper_ingot
+shaped	minecraft:copper_grate	4	3	.M.M.M.M.	M=minecraft:copper_block
+shaped	minecraft:copper_helmet	1	2	XXXX.X	X=minecraft:copper_ingot
+shaped	minecraft:copper_hoe	1	3	XX.#.#	#=minecraft:stick|X=#minecraft:copper_tool_materials
+shaped	minecraft:copper_ingot	1	3	#########	#=minecraft:copper_nugget
+shaped	minecraft:copper_lantern	1	3	XXXX#XXXX	#=minecraft:copper_torch|X=minecraft:copper_nugget
+shaped	minecraft:copper_leggings	1	3	XXXX.XX.X	X=minecraft:copper_ingot
+shaped	minecraft:copper_pickaxe	1	3	XXX.#..#.	#=minecraft:stick|X=#minecraft:copper_tool_materials
+shaped	minecraft:copper_shovel	1	3	X##	#=minecraft:stick|X=#minecraft:copper_tool_materials
+shaped	minecraft:copper_spear	1	3	..X.#.#..	#=minecraft:stick|X=#minecraft:copper_tool_materials
+shaped	minecraft:copper_sword	1	3	XX#	#=minecraft:stick|X=#minecraft:copper_tool_materials
+shaped	minecraft:copper_torch	4	3	CX#	#=minecraft:stick|C=minecraft:copper_nugget|X=minecraft:coal,minecraft:charcoal
+shaped	minecraft:copper_trapdoor	1	2	####	#=minecraft:copper_ingot
+shaped	minecraft:crafter	1	3	####C#RDR	#=minecraft:iron_ingot|C=minecraft:crafting_table|D=minecraft:dropper|R=minecraft:redstone
+shaped	minecraft:crafting_table	1	2	####	#=#minecraft:planks
+shaped	minecraft:creaking_heart	1	3	.L..R..L.	L=minecraft:pale_oak_log|R=minecraft:resin_block
+shaped	minecraft:crimson_door	3	3	######	#=minecraft:crimson_planks
+shaped	minecraft:crimson_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:crimson_planks
+shaped	minecraft:crimson_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:crimson_planks
+shaped	minecraft:crimson_hanging_sign	6	3	X.X######	#=minecraft:stripped_crimson_stem|X=minecraft:iron_chain
+shaped	minecraft:crimson_hyphae	3	2	####	#=minecraft:crimson_stem
+shaped	minecraft:crimson_pressure_plate	1	1	##	#=minecraft:crimson_planks
+shaped	minecraft:crimson_shelf	6	3	###...###	#=minecraft:stripped_crimson_stem
+shaped	minecraft:crimson_sign	3	3	######.X.	#=minecraft:crimson_planks|X=minecraft:stick
+shaped	minecraft:crimson_slab	6	1	###	#=minecraft:crimson_planks
+shaped	minecraft:crimson_stairs	4	3	#..##.###	#=minecraft:crimson_planks
+shaped	minecraft:crimson_trapdoor	2	2	######	#=minecraft:crimson_planks
+shaped	minecraft:crossbow	1	3	#&#~$~.#.	#=minecraft:stick|$=minecraft:tripwire_hook|&=minecraft:iron_ingot|~=minecraft:string
+shaped	minecraft:cut_copper	4	2	####	#=minecraft:copper_block
+shaped	minecraft:cut_copper_slab	6	1	###	#=minecraft:cut_copper
+shaped	minecraft:cut_copper_stairs	4	3	#..##.###	#=minecraft:cut_copper
+shaped	minecraft:cut_red_sandstone	4	2	####	#=minecraft:red_sandstone
+shaped	minecraft:cut_red_sandstone_slab	6	1	###	#=minecraft:cut_red_sandstone
+shaped	minecraft:cut_sandstone	4	2	####	#=minecraft:sandstone
+shaped	minecraft:cut_sandstone_slab	6	1	###	#=minecraft:cut_sandstone
+shaped	minecraft:cyan_banner	1	3	######.|.	#=minecraft:cyan_wool||=minecraft:stick
+shaped	minecraft:cyan_bed	1	2	###XXX	#=minecraft:cyan_wool|X=#minecraft:planks
+shaped	minecraft:cyan_carpet	3	1	##	#=minecraft:cyan_wool
+shaped	minecraft:cyan_concrete_slab	6	1	###	#=minecraft:cyan_concrete
+shaped	minecraft:cyan_concrete_stairs	4	3	#..##.###	#=minecraft:cyan_concrete
+shaped	minecraft:cyan_cushion	1	1	###	#=minecraft:cyan_wool_slab
+shaped	minecraft:cyan_harness	1	2	LLLG#G	#=minecraft:cyan_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:cyan_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:cyan_dye
+shaped	minecraft:cyan_stained_glass_pane	16	2	######	#=minecraft:cyan_stained_glass
+shaped	minecraft:cyan_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:cyan_dye
+shaped	minecraft:cyan_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:cyan_dye
+shaped	minecraft:cyan_wool_slab	6	1	###	#=minecraft:cyan_wool
+shaped	minecraft:cyan_wool_stairs	4	3	#..##.###	#=minecraft:cyan_wool
+shaped	minecraft:dark_oak_boat	1	2	#.####	#=minecraft:dark_oak_planks
+shaped	minecraft:dark_oak_door	3	3	######	#=minecraft:dark_oak_planks
+shaped	minecraft:dark_oak_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:dark_oak_planks
+shaped	minecraft:dark_oak_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:dark_oak_planks
+shaped	minecraft:dark_oak_hanging_sign	6	3	X.X######	#=minecraft:stripped_dark_oak_log|X=minecraft:iron_chain
+shaped	minecraft:dark_oak_pressure_plate	1	1	##	#=minecraft:dark_oak_planks
+shaped	minecraft:dark_oak_shelf	6	3	###...###	#=minecraft:stripped_dark_oak_log
+shaped	minecraft:dark_oak_sign	3	3	######.X.	#=minecraft:dark_oak_planks|X=minecraft:stick
+shaped	minecraft:dark_oak_slab	6	1	###	#=minecraft:dark_oak_planks
+shaped	minecraft:dark_oak_stairs	4	3	#..##.###	#=minecraft:dark_oak_planks
+shaped	minecraft:dark_oak_trapdoor	2	2	######	#=minecraft:dark_oak_planks
+shaped	minecraft:dark_oak_wood	3	2	####	#=minecraft:dark_oak_log
+shaped	minecraft:dark_prismarine	1	3	SSSSISSSS	I=minecraft:black_dye|S=minecraft:prismarine_shard
+shaped	minecraft:dark_prismarine_slab	6	1	###	#=minecraft:dark_prismarine
+shaped	minecraft:dark_prismarine_stairs	4	3	#..##.###	#=minecraft:dark_prismarine
+shaped	minecraft:daylight_detector	1	3	GGGQQQWWW	G=minecraft:glass|Q=minecraft:quartz|W=#minecraft:wooden_slabs
+shaped	minecraft:decorated_pot	1	3	.#.#.#.#.	#=minecraft:brick
+shaped	minecraft:deepslate_brick_slab	6	1	###	#=minecraft:deepslate_bricks
+shaped	minecraft:deepslate_brick_stairs	4	3	#..##.###	#=minecraft:deepslate_bricks
+shaped	minecraft:deepslate_brick_wall	6	2	######	#=minecraft:deepslate_bricks
+shaped	minecraft:deepslate_bricks	4	2	####	#=minecraft:polished_deepslate
+shaped	minecraft:deepslate_tile_slab	6	1	###	#=minecraft:deepslate_tiles
+shaped	minecraft:deepslate_tile_stairs	4	3	#..##.###	#=minecraft:deepslate_tiles
+shaped	minecraft:deepslate_tile_wall	6	2	######	#=minecraft:deepslate_tiles
+shaped	minecraft:deepslate_tiles	4	2	####	#=minecraft:deepslate_bricks
+shaped	minecraft:detector_rail	6	3	X.XX#XXRX	#=minecraft:stone_pressure_plate|R=minecraft:redstone|X=minecraft:iron_ingot
+shaped	minecraft:diamond_axe	1	3	XXX#.#	#=minecraft:stick|X=#minecraft:diamond_tool_materials
+shaped	minecraft:diamond_block	1	3	#########	#=minecraft:diamond
+shaped	minecraft:diamond_boots	1	2	X.XX.X	X=minecraft:diamond
+shaped	minecraft:diamond_chestplate	1	3	X.XXXXXXX	X=minecraft:diamond
+shaped	minecraft:diamond_helmet	1	2	XXXX.X	X=minecraft:diamond
+shaped	minecraft:diamond_hoe	1	3	XX.#.#	#=minecraft:stick|X=#minecraft:diamond_tool_materials
+shaped	minecraft:diamond_leggings	1	3	XXXX.XX.X	X=minecraft:diamond
+shaped	minecraft:diamond_pickaxe	1	3	XXX.#..#.	#=minecraft:stick|X=#minecraft:diamond_tool_materials
+shaped	minecraft:diamond_shovel	1	3	X##	#=minecraft:stick|X=#minecraft:diamond_tool_materials
+shaped	minecraft:diamond_spear	1	3	..X.#.#..	#=minecraft:stick|X=#minecraft:diamond_tool_materials
+shaped	minecraft:diamond_sword	1	3	XX#	#=minecraft:stick|X=#minecraft:diamond_tool_materials
+shaped	minecraft:diorite	2	2	CQQC	C=minecraft:cobblestone|Q=minecraft:quartz
+shaped	minecraft:diorite_slab	6	1	###	#=minecraft:diorite
+shaped	minecraft:diorite_stairs	4	3	#..##.###	#=minecraft:diorite
+shaped	minecraft:diorite_wall	6	2	######	#=minecraft:diorite
+shaped	minecraft:dispenser	1	3	####X##R#	#=minecraft:cobblestone|R=minecraft:redstone|X=minecraft:bow
+shaped	minecraft:dried_ghast	1	3	####X####	#=minecraft:ghast_tear|X=minecraft:soul_sand
+shaped	minecraft:dried_kelp_block	1	3	#########	#=minecraft:dried_kelp
+shaped	minecraft:dripstone_block	1	2	####	#=minecraft:pointed_dripstone
+shaped	minecraft:dropper	1	3	####.##R#	#=minecraft:cobblestone|R=minecraft:redstone
+shaped	minecraft:dune_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:sandstone|S=minecraft:dune_armor_trim_smithing_template
+shaped	minecraft:emerald_block	1	3	#########	#=minecraft:emerald
+shaped	minecraft:enchanting_table	1	3	.B.D#D###	#=minecraft:obsidian|B=minecraft:book|D=minecraft:diamond
+shaped	minecraft:end_crystal	1	3	GGGGEGGTG	E=minecraft:ender_eye|G=minecraft:glass|T=minecraft:ghast_tear
+shaped	minecraft:end_rod	4	2	/#	#=minecraft:popped_chorus_fruit|/=minecraft:blaze_rod
+shaped	minecraft:end_stone_brick_slab	6	1	###	#=minecraft:end_stone_bricks
+shaped	minecraft:end_stone_brick_stairs	4	3	#..##.###	#=minecraft:end_stone_bricks
+shaped	minecraft:end_stone_brick_wall	6	2	######	#=minecraft:end_stone_bricks
+shaped	minecraft:end_stone_bricks	4	2	####	#=minecraft:end_stone
+shaped	minecraft:ender_chest	1	3	####E####	#=minecraft:obsidian|E=minecraft:ender_eye
+shaped	minecraft:exposed_chiseled_copper	1	2	##	#=minecraft:exposed_cut_copper_slab
+shaped	minecraft:exposed_copper_bulb	4	3	.C.CBC.R.	B=minecraft:blaze_rod|C=minecraft:exposed_copper|R=minecraft:redstone
+shaped	minecraft:exposed_copper_grate	4	3	.M.M.M.M.	M=minecraft:exposed_copper
+shaped	minecraft:exposed_cut_copper	4	2	####	#=minecraft:exposed_copper
+shaped	minecraft:exposed_cut_copper_slab	6	1	###	#=minecraft:exposed_cut_copper
+shaped	minecraft:exposed_cut_copper_stairs	4	3	#..##.###	#=minecraft:exposed_cut_copper
+shaped	minecraft:eye_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:end_stone|S=minecraft:eye_armor_trim_smithing_template
+shaped	minecraft:fishing_rod	1	3	..#.#X#.X	#=minecraft:stick|X=minecraft:string
+shaped	minecraft:fletching_table	1	3	@@####	#=#minecraft:planks|@=minecraft:flint
+shaped	minecraft:flow_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:breeze_rod|S=minecraft:flow_armor_trim_smithing_template
+shaped	minecraft:flower_pot	1	2	#.#.#.	#=minecraft:brick
+shaped	minecraft:furnace	1	3	####.####	#=#minecraft:stone_crafting_materials
+shaped	minecraft:glass_bottle	3	2	#.#.#.	#=minecraft:glass
+shaped	minecraft:glass_pane	16	2	######	#=minecraft:glass
+shaped	minecraft:glistering_melon_slice	1	3	####X####	#=minecraft:gold_nugget|X=minecraft:melon_slice
+shaped	minecraft:glowstone	1	2	####	#=minecraft:glowstone_dust
+shaped	minecraft:gold_block	1	3	#########	#=minecraft:gold_ingot
+shaped	minecraft:gold_ingot	1	3	#########	#=minecraft:gold_nugget
+shaped	minecraft:golden_apple	1	3	####X####	#=minecraft:gold_ingot|X=minecraft:apple
+shaped	minecraft:golden_axe	1	3	XXX#.#	#=minecraft:stick|X=#minecraft:gold_tool_materials
+shaped	minecraft:golden_boots	1	2	X.XX.X	X=minecraft:gold_ingot
+shaped	minecraft:golden_carrot	1	3	####X####	#=minecraft:gold_nugget|X=minecraft:carrot
+shaped	minecraft:golden_chestplate	1	3	X.XXXXXXX	X=minecraft:gold_ingot
+shaped	minecraft:golden_dandelion	1	3	####I####	#=minecraft:gold_nugget|I=minecraft:dandelion
+shaped	minecraft:golden_helmet	1	2	XXXX.X	X=minecraft:gold_ingot
+shaped	minecraft:golden_hoe	1	3	XX.#.#	#=minecraft:stick|X=#minecraft:gold_tool_materials
+shaped	minecraft:golden_leggings	1	3	XXXX.XX.X	X=minecraft:gold_ingot
+shaped	minecraft:golden_pickaxe	1	3	XXX.#..#.	#=minecraft:stick|X=#minecraft:gold_tool_materials
+shaped	minecraft:golden_shovel	1	3	X##	#=minecraft:stick|X=#minecraft:gold_tool_materials
+shaped	minecraft:golden_spear	1	3	..X.#.#..	#=minecraft:stick|X=#minecraft:gold_tool_materials
+shaped	minecraft:golden_sword	1	3	XX#	#=minecraft:stick|X=#minecraft:gold_tool_materials
+shaped	minecraft:granite_slab	6	1	###	#=minecraft:granite
+shaped	minecraft:granite_stairs	4	3	#..##.###	#=minecraft:granite
+shaped	minecraft:granite_wall	6	2	######	#=minecraft:granite
+shaped	minecraft:gray_banner	1	3	######.|.	#=minecraft:gray_wool||=minecraft:stick
+shaped	minecraft:gray_bed	1	2	###XXX	#=minecraft:gray_wool|X=#minecraft:planks
+shaped	minecraft:gray_carpet	3	1	##	#=minecraft:gray_wool
+shaped	minecraft:gray_concrete_slab	6	1	###	#=minecraft:gray_concrete
+shaped	minecraft:gray_concrete_stairs	4	3	#..##.###	#=minecraft:gray_concrete
+shaped	minecraft:gray_cushion	1	1	###	#=minecraft:gray_wool_slab
+shaped	minecraft:gray_harness	1	2	LLLG#G	#=minecraft:gray_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:gray_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:gray_dye
+shaped	minecraft:gray_stained_glass_pane	16	2	######	#=minecraft:gray_stained_glass
+shaped	minecraft:gray_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:gray_dye
+shaped	minecraft:gray_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:gray_dye
+shaped	minecraft:gray_wool_slab	6	1	###	#=minecraft:gray_wool
+shaped	minecraft:gray_wool_stairs	4	3	#..##.###	#=minecraft:gray_wool
+shaped	minecraft:green_banner	1	3	######.|.	#=minecraft:green_wool||=minecraft:stick
+shaped	minecraft:green_bed	1	2	###XXX	#=minecraft:green_wool|X=#minecraft:planks
+shaped	minecraft:green_carpet	3	1	##	#=minecraft:green_wool
+shaped	minecraft:green_concrete_slab	6	1	###	#=minecraft:green_concrete
+shaped	minecraft:green_concrete_stairs	4	3	#..##.###	#=minecraft:green_concrete
+shaped	minecraft:green_cushion	1	1	###	#=minecraft:green_wool_slab
+shaped	minecraft:green_harness	1	2	LLLG#G	#=minecraft:green_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:green_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:green_dye
+shaped	minecraft:green_stained_glass_pane	16	2	######	#=minecraft:green_stained_glass
+shaped	minecraft:green_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:green_dye
+shaped	minecraft:green_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:green_dye
+shaped	minecraft:green_wool_slab	6	1	###	#=minecraft:green_wool
+shaped	minecraft:green_wool_stairs	4	3	#..##.###	#=minecraft:green_wool
+shaped	minecraft:grindstone	1	2	I-I#.#	#=#minecraft:planks|-=minecraft:stone_slab|I=minecraft:stick
+shaped	minecraft:heavy_weighted_pressure_plate	1	1	##	#=minecraft:iron_ingot
+shaped	minecraft:honey_block	1	2	####	#=minecraft:honey_bottle
+shaped	minecraft:honeycomb_block	1	2	####	#=minecraft:honeycomb
+shaped	minecraft:hopper	1	3	I.IICI.I.	C=minecraft:chest|I=minecraft:iron_ingot
+shaped	minecraft:host_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:terracotta|S=minecraft:host_armor_trim_smithing_template
+shaped	minecraft:iron_axe	1	3	XXX#.#	#=minecraft:stick|X=#minecraft:iron_tool_materials
+shaped	minecraft:iron_bars	16	2	######	#=minecraft:iron_ingot
+shaped	minecraft:iron_block	1	3	#########	#=minecraft:iron_ingot
+shaped	minecraft:iron_boots	1	2	X.XX.X	X=minecraft:iron_ingot
+shaped	minecraft:iron_chain	1	3	NIN	I=minecraft:iron_ingot|N=minecraft:iron_nugget
+shaped	minecraft:iron_chestplate	1	3	X.XXXXXXX	X=minecraft:iron_ingot
+shaped	minecraft:iron_door	3	3	######	#=minecraft:iron_ingot
+shaped	minecraft:iron_helmet	1	2	XXXX.X	X=minecraft:iron_ingot
+shaped	minecraft:iron_hoe	1	3	XX.#.#	#=minecraft:stick|X=#minecraft:iron_tool_materials
+shaped	minecraft:iron_ingot	1	3	#########	#=minecraft:iron_nugget
+shaped	minecraft:iron_leggings	1	3	XXXX.XX.X	X=minecraft:iron_ingot
+shaped	minecraft:iron_pickaxe	1	3	XXX.#..#.	#=minecraft:stick|X=#minecraft:iron_tool_materials
+shaped	minecraft:iron_shovel	1	3	X##	#=minecraft:stick|X=#minecraft:iron_tool_materials
+shaped	minecraft:iron_spear	1	3	..X.#.#..	#=minecraft:stick|X=#minecraft:iron_tool_materials
+shaped	minecraft:iron_sword	1	3	XX#	#=minecraft:stick|X=#minecraft:iron_tool_materials
+shaped	minecraft:iron_trapdoor	1	2	####	#=minecraft:iron_ingot
+shaped	minecraft:item_frame	1	3	####X####	#=minecraft:stick|X=minecraft:leather
+shaped	minecraft:jack_o_lantern	1	2	AB	A=minecraft:carved_pumpkin|B=minecraft:torch
+shaped	minecraft:jukebox	1	3	####X####	#=#minecraft:planks|X=minecraft:diamond
+shaped	minecraft:jungle_boat	1	2	#.####	#=minecraft:jungle_planks
+shaped	minecraft:jungle_door	3	3	######	#=minecraft:jungle_planks
+shaped	minecraft:jungle_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:jungle_planks
+shaped	minecraft:jungle_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:jungle_planks
+shaped	minecraft:jungle_hanging_sign	6	3	X.X######	#=minecraft:stripped_jungle_log|X=minecraft:iron_chain
+shaped	minecraft:jungle_pressure_plate	1	1	##	#=minecraft:jungle_planks
+shaped	minecraft:jungle_shelf	6	3	###...###	#=minecraft:stripped_jungle_log
+shaped	minecraft:jungle_sign	3	3	######.X.	#=minecraft:jungle_planks|X=minecraft:stick
+shaped	minecraft:jungle_slab	6	1	###	#=minecraft:jungle_planks
+shaped	minecraft:jungle_stairs	4	3	#..##.###	#=minecraft:jungle_planks
+shaped	minecraft:jungle_trapdoor	2	2	######	#=minecraft:jungle_planks
+shaped	minecraft:jungle_wood	3	2	####	#=minecraft:jungle_log
+shaped	minecraft:ladder	3	3	#.#####.#	#=minecraft:stick
+shaped	minecraft:lantern	1	3	XXXX#XXXX	#=minecraft:torch|X=minecraft:iron_nugget
+shaped	minecraft:lapis_block	1	3	#########	#=minecraft:lapis_lazuli
+shaped	minecraft:lead	2	3	~~.~~...~	~=minecraft:string
+shaped	minecraft:leather	1	2	####	#=minecraft:rabbit_hide
+shaped	minecraft:leather_boots	1	2	X.XX.X	X=minecraft:leather
+shaped	minecraft:leather_chestplate	1	3	X.XXXXXXX	X=minecraft:leather
+shaped	minecraft:leather_helmet	1	2	XXXX.X	X=minecraft:leather
+shaped	minecraft:leather_horse_armor	1	3	X.XXXXX.X	X=minecraft:leather
+shaped	minecraft:leather_leggings	1	3	XXXX.XX.X	X=minecraft:leather
+shaped	minecraft:lectern	1	3	SSS.B..S.	B=minecraft:bookshelf|S=#minecraft:wooden_slabs
+shaped	minecraft:lever	1	2	X#	#=minecraft:cobblestone|X=minecraft:stick
+shaped	minecraft:light_blue_banner	1	3	######.|.	#=minecraft:light_blue_wool||=minecraft:stick
+shaped	minecraft:light_blue_bed	1	2	###XXX	#=minecraft:light_blue_wool|X=#minecraft:planks
+shaped	minecraft:light_blue_carpet	3	1	##	#=minecraft:light_blue_wool
+shaped	minecraft:light_blue_concrete_slab	6	1	###	#=minecraft:light_blue_concrete
+shaped	minecraft:light_blue_concrete_stairs	4	3	#..##.###	#=minecraft:light_blue_concrete
+shaped	minecraft:light_blue_cushion	1	1	###	#=minecraft:light_blue_wool_slab
+shaped	minecraft:light_blue_harness	1	2	LLLG#G	#=minecraft:light_blue_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:light_blue_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:light_blue_dye
+shaped	minecraft:light_blue_stained_glass_pane	16	2	######	#=minecraft:light_blue_stained_glass
+shaped	minecraft:light_blue_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:light_blue_dye
+shaped	minecraft:light_blue_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:light_blue_dye
+shaped	minecraft:light_blue_wool_slab	6	1	###	#=minecraft:light_blue_wool
+shaped	minecraft:light_blue_wool_stairs	4	3	#..##.###	#=minecraft:light_blue_wool
+shaped	minecraft:light_gray_banner	1	3	######.|.	#=minecraft:light_gray_wool||=minecraft:stick
+shaped	minecraft:light_gray_bed	1	2	###XXX	#=minecraft:light_gray_wool|X=#minecraft:planks
+shaped	minecraft:light_gray_carpet	3	1	##	#=minecraft:light_gray_wool
+shaped	minecraft:light_gray_concrete_slab	6	1	###	#=minecraft:light_gray_concrete
+shaped	minecraft:light_gray_concrete_stairs	4	3	#..##.###	#=minecraft:light_gray_concrete
+shaped	minecraft:light_gray_cushion	1	1	###	#=minecraft:light_gray_wool_slab
+shaped	minecraft:light_gray_harness	1	2	LLLG#G	#=minecraft:light_gray_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:light_gray_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:light_gray_dye
+shaped	minecraft:light_gray_stained_glass_pane	16	2	######	#=minecraft:light_gray_stained_glass
+shaped	minecraft:light_gray_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:light_gray_dye
+shaped	minecraft:light_gray_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:light_gray_dye
+shaped	minecraft:light_gray_wool_slab	6	1	###	#=minecraft:light_gray_wool
+shaped	minecraft:light_gray_wool_stairs	4	3	#..##.###	#=minecraft:light_gray_wool
+shaped	minecraft:light_weighted_pressure_plate	1	1	##	#=minecraft:gold_ingot
+shaped	minecraft:lightning_rod	1	3	###	#=minecraft:copper_ingot
+shaped	minecraft:lime_banner	1	3	######.|.	#=minecraft:lime_wool||=minecraft:stick
+shaped	minecraft:lime_bed	1	2	###XXX	#=minecraft:lime_wool|X=#minecraft:planks
+shaped	minecraft:lime_carpet	3	1	##	#=minecraft:lime_wool
+shaped	minecraft:lime_concrete_slab	6	1	###	#=minecraft:lime_concrete
+shaped	minecraft:lime_concrete_stairs	4	3	#..##.###	#=minecraft:lime_concrete
+shaped	minecraft:lime_cushion	1	1	###	#=minecraft:lime_wool_slab
+shaped	minecraft:lime_harness	1	2	LLLG#G	#=minecraft:lime_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:lime_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:lime_dye
+shaped	minecraft:lime_stained_glass_pane	16	2	######	#=minecraft:lime_stained_glass
+shaped	minecraft:lime_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:lime_dye
+shaped	minecraft:lime_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:lime_dye
+shaped	minecraft:lime_wool_slab	6	1	###	#=minecraft:lime_wool
+shaped	minecraft:lime_wool_stairs	4	3	#..##.###	#=minecraft:lime_wool
+shaped	minecraft:lodestone	1	3	SSSS#SSSS	#=minecraft:iron_ingot|S=minecraft:chiseled_stone_bricks
+shaped	minecraft:loom	1	2	@@##	#=#minecraft:planks|@=minecraft:string
+shaped	minecraft:mace	1	2	.#..I.	#=minecraft:heavy_core|I=minecraft:breeze_rod
+shaped	minecraft:magenta_banner	1	3	######.|.	#=minecraft:magenta_wool||=minecraft:stick
+shaped	minecraft:magenta_bed	1	2	###XXX	#=minecraft:magenta_wool|X=#minecraft:planks
+shaped	minecraft:magenta_carpet	3	1	##	#=minecraft:magenta_wool
+shaped	minecraft:magenta_concrete_slab	6	1	###	#=minecraft:magenta_concrete
+shaped	minecraft:magenta_concrete_stairs	4	3	#..##.###	#=minecraft:magenta_concrete
+shaped	minecraft:magenta_cushion	1	1	###	#=minecraft:magenta_wool_slab
+shaped	minecraft:magenta_harness	1	2	LLLG#G	#=minecraft:magenta_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:magenta_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:magenta_dye
+shaped	minecraft:magenta_stained_glass_pane	16	2	######	#=minecraft:magenta_stained_glass
+shaped	minecraft:magenta_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:magenta_dye
+shaped	minecraft:magenta_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:magenta_dye
+shaped	minecraft:magenta_wool_slab	6	1	###	#=minecraft:magenta_wool
+shaped	minecraft:magenta_wool_stairs	4	3	#..##.###	#=minecraft:magenta_wool
+shaped	minecraft:magma_block	1	2	####	#=minecraft:magma_cream
+shaped	minecraft:mangrove_boat	1	2	#.####	#=minecraft:mangrove_planks
+shaped	minecraft:mangrove_door	3	3	######	#=minecraft:mangrove_planks
+shaped	minecraft:mangrove_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:mangrove_planks
+shaped	minecraft:mangrove_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:mangrove_planks
+shaped	minecraft:mangrove_hanging_sign	6	3	X.X######	#=minecraft:stripped_mangrove_log|X=minecraft:iron_chain
+shaped	minecraft:mangrove_pressure_plate	1	1	##	#=minecraft:mangrove_planks
+shaped	minecraft:mangrove_shelf	6	3	###...###	#=minecraft:stripped_mangrove_log
+shaped	minecraft:mangrove_sign	3	3	######.X.	#=minecraft:mangrove_planks|X=minecraft:stick
+shaped	minecraft:mangrove_slab	6	1	###	#=minecraft:mangrove_planks
+shaped	minecraft:mangrove_stairs	4	3	#..##.###	#=minecraft:mangrove_planks
+shaped	minecraft:mangrove_trapdoor	2	2	######	#=minecraft:mangrove_planks
+shaped	minecraft:mangrove_wood	3	2	####	#=minecraft:mangrove_log
+shaped	minecraft:map	1	3	####X####	#=minecraft:paper|X=minecraft:compass
+shaped	minecraft:minecart	1	2	#.####	#=minecraft:iron_ingot
+shaped	minecraft:moss_carpet	3	1	##	#=minecraft:moss_block
+shaped	minecraft:mossy_cobblestone_slab	6	1	###	#=minecraft:mossy_cobblestone
+shaped	minecraft:mossy_cobblestone_stairs	4	3	#..##.###	#=minecraft:mossy_cobblestone
+shaped	minecraft:mossy_cobblestone_wall	6	2	######	#=minecraft:mossy_cobblestone
+shaped	minecraft:mossy_stone_brick_slab	6	1	###	#=minecraft:mossy_stone_bricks
+shaped	minecraft:mossy_stone_brick_stairs	4	3	#..##.###	#=minecraft:mossy_stone_bricks
+shaped	minecraft:mossy_stone_brick_wall	6	2	######	#=minecraft:mossy_stone_bricks
+shaped	minecraft:mud_brick_slab	6	1	###	#=minecraft:mud_bricks
+shaped	minecraft:mud_brick_stairs	4	3	#..##.###	#=minecraft:mud_bricks
+shaped	minecraft:mud_brick_wall	6	2	######	#=minecraft:mud_bricks
+shaped	minecraft:mud_bricks	4	2	####	#=minecraft:packed_mud
+shaped	minecraft:name_tag	1	2	.X#.	#=minecraft:paper|X=#minecraft:metal_nuggets
+shaped	minecraft:nether_brick_fence	6	2	W#WW#W	#=minecraft:nether_brick|W=minecraft:nether_bricks
+shaped	minecraft:nether_brick_slab	6	1	###	#=minecraft:nether_bricks
+shaped	minecraft:nether_brick_stairs	4	3	#..##.###	#=minecraft:nether_bricks
+shaped	minecraft:nether_brick_wall	6	2	######	#=minecraft:nether_bricks
+shaped	minecraft:nether_bricks	1	2	####	#=minecraft:nether_brick
+shaped	minecraft:netherite_block	1	3	#########	#=minecraft:netherite_ingot
+shaped	minecraft:netherite_upgrade_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:netherrack|S=minecraft:netherite_upgrade_smithing_template
+shaped	minecraft:note_block	1	3	####X####	#=#minecraft:planks|X=minecraft:redstone
+shaped	minecraft:oak_boat	1	2	#.####	#=minecraft:oak_planks
+shaped	minecraft:oak_door	3	3	######	#=minecraft:oak_planks
+shaped	minecraft:oak_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:oak_planks
+shaped	minecraft:oak_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:oak_planks
+shaped	minecraft:oak_hanging_sign	6	3	X.X######	#=minecraft:stripped_oak_log|X=minecraft:iron_chain
+shaped	minecraft:oak_pressure_plate	1	1	##	#=minecraft:oak_planks
+shaped	minecraft:oak_shelf	6	3	###...###	#=minecraft:stripped_oak_log
+shaped	minecraft:oak_sign	3	3	######.X.	#=minecraft:oak_planks|X=minecraft:stick
+shaped	minecraft:oak_slab	6	1	###	#=minecraft:oak_planks
+shaped	minecraft:oak_stairs	4	3	#..##.###	#=minecraft:oak_planks
+shaped	minecraft:oak_trapdoor	2	2	######	#=minecraft:oak_planks
+shaped	minecraft:oak_wood	3	2	####	#=minecraft:oak_log
+shaped	minecraft:observer	1	3	###RRQ###	#=minecraft:cobblestone|Q=minecraft:quartz|R=minecraft:redstone
+shaped	minecraft:orange_banner	1	3	######.|.	#=minecraft:orange_wool||=minecraft:stick
+shaped	minecraft:orange_bed	1	2	###XXX	#=minecraft:orange_wool|X=#minecraft:planks
+shaped	minecraft:orange_carpet	3	1	##	#=minecraft:orange_wool
+shaped	minecraft:orange_concrete_slab	6	1	###	#=minecraft:orange_concrete
+shaped	minecraft:orange_concrete_stairs	4	3	#..##.###	#=minecraft:orange_concrete
+shaped	minecraft:orange_cushion	1	1	###	#=minecraft:orange_wool_slab
+shaped	minecraft:orange_harness	1	2	LLLG#G	#=minecraft:orange_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:orange_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:orange_dye
+shaped	minecraft:orange_stained_glass_pane	16	2	######	#=minecraft:orange_stained_glass
+shaped	minecraft:orange_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:orange_dye
+shaped	minecraft:orange_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:orange_dye
+shaped	minecraft:orange_wool_slab	6	1	###	#=minecraft:orange_wool
+shaped	minecraft:orange_wool_stairs	4	3	#..##.###	#=minecraft:orange_wool
+shaped	minecraft:oxidized_chiseled_copper	1	2	##	#=minecraft:oxidized_cut_copper_slab
+shaped	minecraft:oxidized_copper_bulb	4	3	.C.CBC.R.	B=minecraft:blaze_rod|C=minecraft:oxidized_copper|R=minecraft:redstone
+shaped	minecraft:oxidized_copper_grate	4	3	.M.M.M.M.	M=minecraft:oxidized_copper
+shaped	minecraft:oxidized_cut_copper	4	2	####	#=minecraft:oxidized_copper
+shaped	minecraft:oxidized_cut_copper_slab	6	1	###	#=minecraft:oxidized_cut_copper
+shaped	minecraft:oxidized_cut_copper_stairs	4	3	#..##.###	#=minecraft:oxidized_cut_copper
+shaped	minecraft:painting	1	3	####X####	#=minecraft:stick|X=#minecraft:wool
+shaped	minecraft:pale_moss_carpet	3	1	##	#=minecraft:pale_moss_block
+shaped	minecraft:pale_oak_boat	1	2	#.####	#=minecraft:pale_oak_planks
+shaped	minecraft:pale_oak_door	3	3	######	#=minecraft:pale_oak_planks
+shaped	minecraft:pale_oak_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:pale_oak_planks
+shaped	minecraft:pale_oak_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:pale_oak_planks
+shaped	minecraft:pale_oak_hanging_sign	6	3	X.X######	#=minecraft:stripped_pale_oak_log|X=minecraft:iron_chain
+shaped	minecraft:pale_oak_pressure_plate	1	1	##	#=minecraft:pale_oak_planks
+shaped	minecraft:pale_oak_shelf	6	3	###...###	#=minecraft:stripped_pale_oak_log
+shaped	minecraft:pale_oak_sign	3	3	######.X.	#=minecraft:pale_oak_planks|X=minecraft:stick
+shaped	minecraft:pale_oak_slab	6	1	###	#=minecraft:pale_oak_planks
+shaped	minecraft:pale_oak_stairs	4	3	#..##.###	#=minecraft:pale_oak_planks
+shaped	minecraft:pale_oak_trapdoor	2	2	######	#=minecraft:pale_oak_planks
+shaped	minecraft:pale_oak_wood	3	2	####	#=minecraft:pale_oak_log
+shaped	minecraft:paper	3	1	###	#=minecraft:sugar_cane
+shaped	minecraft:pink_banner	1	3	######.|.	#=minecraft:pink_wool||=minecraft:stick
+shaped	minecraft:pink_bed	1	2	###XXX	#=minecraft:pink_wool|X=#minecraft:planks
+shaped	minecraft:pink_carpet	3	1	##	#=minecraft:pink_wool
+shaped	minecraft:pink_concrete_slab	6	1	###	#=minecraft:pink_concrete
+shaped	minecraft:pink_concrete_stairs	4	3	#..##.###	#=minecraft:pink_concrete
+shaped	minecraft:pink_cushion	1	1	###	#=minecraft:pink_wool_slab
+shaped	minecraft:pink_harness	1	2	LLLG#G	#=minecraft:pink_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:pink_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:pink_dye
+shaped	minecraft:pink_stained_glass_pane	16	2	######	#=minecraft:pink_stained_glass
+shaped	minecraft:pink_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:pink_dye
+shaped	minecraft:pink_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:pink_dye
+shaped	minecraft:pink_wool_slab	6	1	###	#=minecraft:pink_wool
+shaped	minecraft:pink_wool_stairs	4	3	#..##.###	#=minecraft:pink_wool
+shaped	minecraft:piston	1	3	TTT#X##R#	#=minecraft:cobblestone|R=minecraft:redstone|T=#minecraft:planks|X=minecraft:iron_ingot
+shaped	minecraft:polished_andesite	4	2	SSSS	S=minecraft:andesite
+shaped	minecraft:polished_andesite_slab	6	1	###	#=minecraft:polished_andesite
+shaped	minecraft:polished_andesite_stairs	4	3	#..##.###	#=minecraft:polished_andesite
+shaped	minecraft:polished_basalt	4	2	SSSS	S=minecraft:basalt
+shaped	minecraft:polished_blackstone	4	2	SSSS	S=minecraft:blackstone
+shaped	minecraft:polished_blackstone_brick_slab	6	1	###	#=minecraft:polished_blackstone_bricks
+shaped	minecraft:polished_blackstone_brick_stairs	4	3	#..##.###	#=minecraft:polished_blackstone_bricks
+shaped	minecraft:polished_blackstone_brick_wall	6	2	######	#=minecraft:polished_blackstone_bricks
+shaped	minecraft:polished_blackstone_bricks	4	2	####	#=minecraft:polished_blackstone
+shaped	minecraft:polished_blackstone_pressure_plate	1	1	##	#=minecraft:polished_blackstone
+shaped	minecraft:polished_blackstone_slab	6	1	###	#=minecraft:polished_blackstone
+shaped	minecraft:polished_blackstone_stairs	4	3	#..##.###	#=minecraft:polished_blackstone
+shaped	minecraft:polished_blackstone_wall	6	2	######	#=minecraft:polished_blackstone
+shaped	minecraft:polished_cinnabar	4	2	SSSS	S=minecraft:cinnabar
+shaped	minecraft:polished_cinnabar_slab	6	1	###	#=minecraft:polished_cinnabar
+shaped	minecraft:polished_cinnabar_stairs	4	3	#..##.###	#=minecraft:polished_cinnabar
+shaped	minecraft:polished_cinnabar_wall	6	2	######	#=minecraft:polished_cinnabar
+shaped	minecraft:polished_deepslate	4	2	SSSS	S=minecraft:cobbled_deepslate
+shaped	minecraft:polished_deepslate_slab	6	1	###	#=minecraft:polished_deepslate
+shaped	minecraft:polished_deepslate_stairs	4	3	#..##.###	#=minecraft:polished_deepslate
+shaped	minecraft:polished_deepslate_wall	6	2	######	#=minecraft:polished_deepslate
+shaped	minecraft:polished_diorite	4	2	SSSS	S=minecraft:diorite
+shaped	minecraft:polished_diorite_slab	6	1	###	#=minecraft:polished_diorite
+shaped	minecraft:polished_diorite_stairs	4	3	#..##.###	#=minecraft:polished_diorite
+shaped	minecraft:polished_granite	4	2	SSSS	S=minecraft:granite
+shaped	minecraft:polished_granite_slab	6	1	###	#=minecraft:polished_granite
+shaped	minecraft:polished_granite_stairs	4	3	#..##.###	#=minecraft:polished_granite
+shaped	minecraft:polished_sulfur	4	2	SSSS	S=minecraft:sulfur
+shaped	minecraft:polished_sulfur_slab	6	1	###	#=minecraft:polished_sulfur
+shaped	minecraft:polished_sulfur_stairs	4	3	#..##.###	#=minecraft:polished_sulfur
+shaped	minecraft:polished_sulfur_wall	6	2	######	#=minecraft:polished_sulfur
+shaped	minecraft:polished_tuff	4	2	SSSS	S=minecraft:tuff
+shaped	minecraft:polished_tuff_slab	6	1	###	#=minecraft:polished_tuff
+shaped	minecraft:polished_tuff_stairs	4	3	#..##.###	#=minecraft:polished_tuff
+shaped	minecraft:polished_tuff_wall	6	2	######	#=minecraft:polished_tuff
+shaped	minecraft:poplar_boat	1	2	#.####	#=minecraft:poplar_planks
+shaped	minecraft:poplar_door	3	3	######	#=minecraft:poplar_planks
+shaped	minecraft:poplar_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:poplar_planks
+shaped	minecraft:poplar_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:poplar_planks
+shaped	minecraft:poplar_hanging_sign	6	3	X.X######	#=minecraft:stripped_poplar_log|X=minecraft:iron_chain
+shaped	minecraft:poplar_pressure_plate	1	1	##	#=minecraft:poplar_planks
+shaped	minecraft:poplar_shelf	6	3	###...###	#=minecraft:stripped_poplar_log
+shaped	minecraft:poplar_sign	3	3	######.X.	#=minecraft:poplar_planks|X=minecraft:stick
+shaped	minecraft:poplar_slab	6	1	###	#=minecraft:poplar_planks
+shaped	minecraft:poplar_stairs	4	3	#..##.###	#=minecraft:poplar_planks
+shaped	minecraft:poplar_trapdoor	2	2	######	#=minecraft:poplar_planks
+shaped	minecraft:poplar_wood	3	2	####	#=minecraft:poplar_log
+shaped	minecraft:powered_rail	6	3	X.XX#XXRX	#=minecraft:stick|R=minecraft:redstone|X=minecraft:gold_ingot
+shaped	minecraft:prismarine	1	2	####	#=minecraft:prismarine_shard
+shaped	minecraft:prismarine_brick_slab	6	1	###	#=minecraft:prismarine_bricks
+shaped	minecraft:prismarine_brick_stairs	4	3	#..##.###	#=minecraft:prismarine_bricks
+shaped	minecraft:prismarine_slab	6	1	###	#=minecraft:prismarine
+shaped	minecraft:prismarine_stairs	4	3	#..##.###	#=minecraft:prismarine
+shaped	minecraft:prismarine_wall	6	2	######	#=minecraft:prismarine
+shaped	minecraft:purple_banner	1	3	######.|.	#=minecraft:purple_wool||=minecraft:stick
+shaped	minecraft:purple_bed	1	2	###XXX	#=minecraft:purple_wool|X=#minecraft:planks
+shaped	minecraft:purple_carpet	3	1	##	#=minecraft:purple_wool
+shaped	minecraft:purple_concrete_slab	6	1	###	#=minecraft:purple_concrete
+shaped	minecraft:purple_concrete_stairs	4	3	#..##.###	#=minecraft:purple_concrete
+shaped	minecraft:purple_cushion	1	1	###	#=minecraft:purple_wool_slab
+shaped	minecraft:purple_harness	1	2	LLLG#G	#=minecraft:purple_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:purple_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:purple_dye
+shaped	minecraft:purple_stained_glass_pane	16	2	######	#=minecraft:purple_stained_glass
+shaped	minecraft:purple_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:purple_dye
+shaped	minecraft:purple_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:purple_dye
+shaped	minecraft:purple_wool_slab	6	1	###	#=minecraft:purple_wool
+shaped	minecraft:purple_wool_stairs	4	3	#..##.###	#=minecraft:purple_wool
+shaped	minecraft:purpur_block	4	2	FFFF	F=minecraft:popped_chorus_fruit
+shaped	minecraft:purpur_pillar	1	2	##	#=minecraft:purpur_slab
+shaped	minecraft:purpur_slab	6	1	###	#=minecraft:purpur_block,minecraft:purpur_pillar
+shaped	minecraft:purpur_stairs	4	3	#..##.###	#=minecraft:purpur_block,minecraft:purpur_pillar
+shaped	minecraft:quartz_block	1	2	####	#=minecraft:quartz
+shaped	minecraft:quartz_bricks	4	2	####	#=minecraft:quartz_block
+shaped	minecraft:quartz_pillar	2	2	##	#=minecraft:quartz_block
+shaped	minecraft:quartz_slab	6	1	###	#=minecraft:chiseled_quartz_block,minecraft:quartz_block,minecraft:quartz_pillar
+shaped	minecraft:quartz_stairs	4	3	#..##.###	#=minecraft:chiseled_quartz_block,minecraft:quartz_block,minecraft:quartz_pillar
+shaped	minecraft:rail	16	3	X.XX#XX.X	#=minecraft:stick|X=minecraft:iron_ingot
+shaped	minecraft:raiser_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:terracotta|S=minecraft:raiser_armor_trim_smithing_template
+shaped	minecraft:raw_copper_block	1	3	#########	#=minecraft:raw_copper
+shaped	minecraft:raw_gold_block	1	3	#########	#=minecraft:raw_gold
+shaped	minecraft:raw_iron_block	1	3	#########	#=minecraft:raw_iron
+shaped	minecraft:recovery_compass	1	3	SSSSCSSSS	C=minecraft:compass|S=minecraft:echo_shard
+shaped	minecraft:red_banner	1	3	######.|.	#=minecraft:red_wool||=minecraft:stick
+shaped	minecraft:red_bed	1	2	###XXX	#=minecraft:red_wool|X=#minecraft:planks
+shaped	minecraft:red_carpet	3	1	##	#=minecraft:red_wool
+shaped	minecraft:red_concrete_slab	6	1	###	#=minecraft:red_concrete
+shaped	minecraft:red_concrete_stairs	4	3	#..##.###	#=minecraft:red_concrete
+shaped	minecraft:red_cushion	1	1	###	#=minecraft:red_wool_slab
+shaped	minecraft:red_harness	1	2	LLLG#G	#=minecraft:red_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:red_nether_brick_slab	6	1	###	#=minecraft:red_nether_bricks
+shaped	minecraft:red_nether_brick_stairs	4	3	#..##.###	#=minecraft:red_nether_bricks
+shaped	minecraft:red_nether_brick_wall	6	2	######	#=minecraft:red_nether_bricks
+shaped	minecraft:red_nether_bricks	1	2	NWWN	N=minecraft:nether_brick|W=minecraft:nether_wart
+shaped	minecraft:red_sandstone	1	2	####	#=minecraft:red_sand
+shaped	minecraft:red_sandstone_slab	6	1	###	#=minecraft:red_sandstone,minecraft:chiseled_red_sandstone
+shaped	minecraft:red_sandstone_stairs	4	3	#..##.###	#=minecraft:red_sandstone,minecraft:chiseled_red_sandstone,minecraft:cut_red_sandstone
+shaped	minecraft:red_sandstone_wall	6	2	######	#=minecraft:red_sandstone
+shaped	minecraft:red_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:red_dye
+shaped	minecraft:red_stained_glass_pane	16	2	######	#=minecraft:red_stained_glass
+shaped	minecraft:red_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:red_dye
+shaped	minecraft:red_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:red_dye
+shaped	minecraft:red_wool_slab	6	1	###	#=minecraft:red_wool
+shaped	minecraft:red_wool_stairs	4	3	#..##.###	#=minecraft:red_wool
+shaped	minecraft:redstone_block	1	3	#########	#=minecraft:redstone
+shaped	minecraft:redstone_lamp	1	3	.R.RGR.R.	G=minecraft:glowstone|R=minecraft:redstone
+shaped	minecraft:redstone_torch	1	2	X#	#=minecraft:stick|X=minecraft:redstone
+shaped	minecraft:repeater	1	2	#X#III	#=minecraft:redstone_torch|I=minecraft:stone|X=minecraft:redstone
+shaped	minecraft:resin_block	1	3	#########	#=minecraft:resin_clump
+shaped	minecraft:resin_brick_slab	6	1	###	#=minecraft:resin_bricks
+shaped	minecraft:resin_brick_stairs	4	3	#..##.###	#=minecraft:resin_bricks
+shaped	minecraft:resin_brick_wall	6	2	######	#=minecraft:resin_bricks
+shaped	minecraft:resin_bricks	1	2	####	#=minecraft:resin_brick
+shaped	minecraft:respawn_anchor	1	3	OOOGGGOOO	G=minecraft:glowstone|O=minecraft:crying_obsidian
+shaped	minecraft:rib_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:netherrack|S=minecraft:rib_armor_trim_smithing_template
+shaped	minecraft:saddle	1	2	.X.X#X	#=minecraft:iron_ingot|X=minecraft:leather
+shaped	minecraft:sandstone	1	2	####	#=minecraft:sand
+shaped	minecraft:sandstone_slab	6	1	###	#=minecraft:sandstone,minecraft:chiseled_sandstone
+shaped	minecraft:sandstone_stairs	4	3	#..##.###	#=minecraft:sandstone,minecraft:chiseled_sandstone,minecraft:cut_sandstone
+shaped	minecraft:sandstone_wall	6	2	######	#=minecraft:sandstone
+shaped	minecraft:scaffolding	6	3	I~II.II.I	I=minecraft:bamboo|~=minecraft:string
+shaped	minecraft:sea_lantern	1	3	SCSCCCSCS	C=minecraft:prismarine_crystals|S=minecraft:prismarine_shard
+shaped	minecraft:sentry_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:cobblestone|S=minecraft:sentry_armor_trim_smithing_template
+shaped	minecraft:shaper_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:terracotta|S=minecraft:shaper_armor_trim_smithing_template
+shaped	minecraft:shears	1	2	.##.	#=minecraft:iron_ingot
+shaped	minecraft:shield	1	3	WoWWWW.W.	W=#minecraft:wooden_tool_materials|o=minecraft:iron_ingot
+shaped	minecraft:shulker_box	1	3	-#-	#=minecraft:chest|-=minecraft:shulker_shell
+shaped	minecraft:silence_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:cobbled_deepslate|S=minecraft:silence_armor_trim_smithing_template
+shaped	minecraft:slime_block	1	3	#########	#=minecraft:slime_ball
+shaped	minecraft:smithing_table	1	3	@@####	#=#minecraft:planks|@=minecraft:iron_ingot
+shaped	minecraft:smoker	1	3	.#.#X#.#.	#=#minecraft:logs|X=minecraft:furnace
+shaped	minecraft:smooth_quartz_slab	6	1	###	#=minecraft:smooth_quartz
+shaped	minecraft:smooth_quartz_stairs	4	3	#..##.###	#=minecraft:smooth_quartz
+shaped	minecraft:smooth_red_sandstone_slab	6	1	###	#=minecraft:smooth_red_sandstone
+shaped	minecraft:smooth_red_sandstone_stairs	4	3	#..##.###	#=minecraft:smooth_red_sandstone
+shaped	minecraft:smooth_sandstone_slab	6	1	###	#=minecraft:smooth_sandstone
+shaped	minecraft:smooth_sandstone_stairs	4	3	#..##.###	#=minecraft:smooth_sandstone
+shaped	minecraft:smooth_stone_slab	6	1	###	#=minecraft:smooth_stone
+shaped	minecraft:snout_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:blackstone|S=minecraft:snout_armor_trim_smithing_template
+shaped	minecraft:snow	6	1	###	#=minecraft:snow_block
+shaped	minecraft:snow_block	1	2	####	#=minecraft:snowball
+shaped	minecraft:soul_campfire	1	3	.S.S#SLLL	#=#minecraft:soul_fire_base_blocks|L=#minecraft:logs|S=minecraft:stick
+shaped	minecraft:soul_lantern	1	3	XXXX#XXXX	#=minecraft:soul_torch|X=minecraft:iron_nugget
+shaped	minecraft:soul_torch	4	3	X#S	#=minecraft:stick|S=#minecraft:soul_fire_base_blocks|X=minecraft:coal,minecraft:charcoal
+shaped	minecraft:spectral_arrow	2	3	.#.#X#.#.	#=minecraft:glowstone_dust|X=minecraft:arrow
+shaped	minecraft:spire_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:purpur_block|S=minecraft:spire_armor_trim_smithing_template
+shaped	minecraft:spruce_boat	1	2	#.####	#=minecraft:spruce_planks
+shaped	minecraft:spruce_door	3	3	######	#=minecraft:spruce_planks
+shaped	minecraft:spruce_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:spruce_planks
+shaped	minecraft:spruce_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:spruce_planks
+shaped	minecraft:spruce_hanging_sign	6	3	X.X######	#=minecraft:stripped_spruce_log|X=minecraft:iron_chain
+shaped	minecraft:spruce_pressure_plate	1	1	##	#=minecraft:spruce_planks
+shaped	minecraft:spruce_shelf	6	3	###...###	#=minecraft:stripped_spruce_log
+shaped	minecraft:spruce_sign	3	3	######.X.	#=minecraft:spruce_planks|X=minecraft:stick
+shaped	minecraft:spruce_slab	6	1	###	#=minecraft:spruce_planks
+shaped	minecraft:spruce_stairs	4	3	#..##.###	#=minecraft:spruce_planks
+shaped	minecraft:spruce_trapdoor	2	2	######	#=minecraft:spruce_planks
+shaped	minecraft:spruce_wood	3	2	####	#=minecraft:spruce_log
+shaped	minecraft:spyglass	1	3	.#..X..X.	#=minecraft:amethyst_shard|X=minecraft:copper_ingot
+shaped	minecraft:stick	4	2	##	#=#minecraft:planks
+shaped	minecraft:stick	1	2	##	#=minecraft:bamboo
+shaped	minecraft:sticky_piston	1	2	SP	P=minecraft:piston|S=minecraft:slime_ball
+shaped	minecraft:stone_axe	1	3	XXX#.#	#=minecraft:stick|X=#minecraft:stone_tool_materials
+shaped	minecraft:stone_brick_slab	6	1	###	#=minecraft:stone_bricks
+shaped	minecraft:stone_brick_stairs	4	3	#..##.###	#=minecraft:stone_bricks
+shaped	minecraft:stone_brick_wall	6	2	######	#=minecraft:stone_bricks
+shaped	minecraft:stone_bricks	4	2	####	#=minecraft:stone
+shaped	minecraft:stone_hoe	1	3	XX.#.#	#=minecraft:stick|X=#minecraft:stone_tool_materials
+shaped	minecraft:stone_pickaxe	1	3	XXX.#..#.	#=minecraft:stick|X=#minecraft:stone_tool_materials
+shaped	minecraft:stone_pressure_plate	1	1	##	#=minecraft:stone
+shaped	minecraft:stone_shovel	1	3	X##	#=minecraft:stick|X=#minecraft:stone_tool_materials
+shaped	minecraft:stone_slab	6	1	###	#=minecraft:stone
+shaped	minecraft:stone_spear	1	3	..X.#.#..	#=minecraft:stick|X=#minecraft:stone_tool_materials
+shaped	minecraft:stone_stairs	4	3	#..##.###	#=minecraft:stone
+shaped	minecraft:stone_sword	1	3	XX#	#=minecraft:stick|X=#minecraft:stone_tool_materials
+shaped	minecraft:stonecutter	1	2	.I.###	#=minecraft:stone|I=minecraft:iron_ingot
+shaped	minecraft:straw_bed	4	1	XXX	X=minecraft:hay_block
+shaped	minecraft:stripped_acacia_wood	3	2	####	#=minecraft:stripped_acacia_log
+shaped	minecraft:stripped_birch_wood	3	2	####	#=minecraft:stripped_birch_log
+shaped	minecraft:stripped_cherry_wood	3	2	####	#=minecraft:stripped_cherry_log
+shaped	minecraft:stripped_crimson_hyphae	3	2	####	#=minecraft:stripped_crimson_stem
+shaped	minecraft:stripped_dark_oak_wood	3	2	####	#=minecraft:stripped_dark_oak_log
+shaped	minecraft:stripped_jungle_wood	3	2	####	#=minecraft:stripped_jungle_log
+shaped	minecraft:stripped_mangrove_wood	3	2	####	#=minecraft:stripped_mangrove_log
+shaped	minecraft:stripped_oak_wood	3	2	####	#=minecraft:stripped_oak_log
+shaped	minecraft:stripped_pale_oak_wood	3	2	####	#=minecraft:stripped_pale_oak_log
+shaped	minecraft:stripped_poplar_wood	3	2	####	#=minecraft:stripped_poplar_log
+shaped	minecraft:stripped_spruce_wood	3	2	####	#=minecraft:stripped_spruce_log
+shaped	minecraft:stripped_warped_hyphae	3	2	####	#=minecraft:stripped_warped_stem
+shaped	minecraft:sulfur_brick_slab	6	1	###	#=minecraft:sulfur_bricks
+shaped	minecraft:sulfur_brick_stairs	4	3	#..##.###	#=minecraft:sulfur_bricks
+shaped	minecraft:sulfur_brick_wall	6	2	######	#=minecraft:sulfur_bricks
+shaped	minecraft:sulfur_bricks	4	2	####	#=minecraft:polished_sulfur
+shaped	minecraft:sulfur	1	2	####	#=minecraft:sulfur_spike
+shaped	minecraft:sulfur_slab	6	1	###	#=minecraft:sulfur
+shaped	minecraft:sulfur_stairs	4	3	#..##.###	#=minecraft:sulfur
+shaped	minecraft:sulfur_wall	6	2	######	#=minecraft:sulfur
+shaped	minecraft:target	1	3	.R.RHR.R.	H=minecraft:hay_block|R=minecraft:redstone
+shaped	minecraft:tide_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:prismarine|S=minecraft:tide_armor_trim_smithing_template
+shaped	minecraft:tinted_glass	2	3	.S.SGS.S.	G=minecraft:glass|S=minecraft:amethyst_shard
+shaped	minecraft:tnt	1	3	X#X#X#X#X	#=minecraft:sand,minecraft:red_sand|X=minecraft:gunpowder
+shaped	minecraft:torch	4	2	X#	#=minecraft:stick|X=minecraft:coal,minecraft:charcoal
+shaped	minecraft:tripwire_hook	2	3	IS#	#=#minecraft:planks|I=minecraft:iron_ingot|S=minecraft:stick
+shaped	minecraft:tuff_brick_slab	6	1	###	#=minecraft:tuff_bricks
+shaped	minecraft:tuff_brick_stairs	4	3	#..##.###	#=minecraft:tuff_bricks
+shaped	minecraft:tuff_brick_wall	6	2	######	#=minecraft:tuff_bricks
+shaped	minecraft:tuff_bricks	4	2	####	#=minecraft:polished_tuff
+shaped	minecraft:tuff_slab	6	1	###	#=minecraft:tuff
+shaped	minecraft:tuff_stairs	4	3	#..##.###	#=minecraft:tuff
+shaped	minecraft:tuff_wall	6	2	######	#=minecraft:tuff
+shaped	minecraft:turtle_helmet	1	2	XXXX.X	X=minecraft:turtle_scute
+shaped	minecraft:vex_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:cobblestone|S=minecraft:vex_armor_trim_smithing_template
+shaped	minecraft:ward_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:cobbled_deepslate|S=minecraft:ward_armor_trim_smithing_template
+shaped	minecraft:warped_door	3	3	######	#=minecraft:warped_planks
+shaped	minecraft:warped_fence	3	2	W#WW#W	#=minecraft:stick|W=minecraft:warped_planks
+shaped	minecraft:warped_fence_gate	1	2	#W##W#	#=minecraft:stick|W=minecraft:warped_planks
+shaped	minecraft:warped_fungus_on_a_stick	1	2	#..X	#=minecraft:fishing_rod|X=minecraft:warped_fungus
+shaped	minecraft:warped_hanging_sign	6	3	X.X######	#=minecraft:stripped_warped_stem|X=minecraft:iron_chain
+shaped	minecraft:warped_hyphae	3	2	####	#=minecraft:warped_stem
+shaped	minecraft:warped_pressure_plate	1	1	##	#=minecraft:warped_planks
+shaped	minecraft:warped_shelf	6	3	###...###	#=minecraft:stripped_warped_stem
+shaped	minecraft:warped_sign	3	3	######.X.	#=minecraft:warped_planks|X=minecraft:stick
+shaped	minecraft:warped_slab	6	1	###	#=minecraft:warped_planks
+shaped	minecraft:warped_stairs	4	3	#..##.###	#=minecraft:warped_planks
+shaped	minecraft:warped_trapdoor	2	2	######	#=minecraft:warped_planks
+shaped	minecraft:waxed_chiseled_copper	1	2	.M..M.	M=minecraft:waxed_cut_copper_slab
+shaped	minecraft:waxed_copper_bulb	4	3	.C.CBC.R.	B=minecraft:blaze_rod|C=minecraft:waxed_copper_block|R=minecraft:redstone
+shaped	minecraft:waxed_copper_grate	4	3	.M.M.M.M.	M=minecraft:waxed_copper_block
+shaped	minecraft:waxed_cut_copper	4	2	####	#=minecraft:waxed_copper_block
+shaped	minecraft:waxed_cut_copper_slab	6	1	###	#=minecraft:waxed_cut_copper
+shaped	minecraft:waxed_cut_copper_stairs	4	3	#..##.###	#=minecraft:waxed_cut_copper
+shaped	minecraft:waxed_exposed_chiseled_copper	1	2	.M..M.	M=minecraft:waxed_exposed_cut_copper_slab
+shaped	minecraft:waxed_exposed_copper_bulb	4	3	.C.CBC.R.	B=minecraft:blaze_rod|C=minecraft:waxed_exposed_copper|R=minecraft:redstone
+shaped	minecraft:waxed_exposed_copper_grate	4	3	.M.M.M.M.	M=minecraft:waxed_exposed_copper
+shaped	minecraft:waxed_exposed_cut_copper	4	2	####	#=minecraft:waxed_exposed_copper
+shaped	minecraft:waxed_exposed_cut_copper_slab	6	1	###	#=minecraft:waxed_exposed_cut_copper
+shaped	minecraft:waxed_exposed_cut_copper_stairs	4	3	#..##.###	#=minecraft:waxed_exposed_cut_copper
+shaped	minecraft:waxed_oxidized_chiseled_copper	1	2	.M..M.	M=minecraft:waxed_oxidized_cut_copper_slab
+shaped	minecraft:waxed_oxidized_copper_bulb	4	3	.C.CBC.R.	B=minecraft:blaze_rod|C=minecraft:waxed_oxidized_copper|R=minecraft:redstone
+shaped	minecraft:waxed_oxidized_copper_grate	4	3	.M.M.M.M.	M=minecraft:waxed_oxidized_copper
+shaped	minecraft:waxed_oxidized_cut_copper	4	2	####	#=minecraft:waxed_oxidized_copper
+shaped	minecraft:waxed_oxidized_cut_copper_slab	6	1	###	#=minecraft:waxed_oxidized_cut_copper
+shaped	minecraft:waxed_oxidized_cut_copper_stairs	4	3	#..##.###	#=minecraft:waxed_oxidized_cut_copper
+shaped	minecraft:waxed_weathered_chiseled_copper	1	2	.M..M.	M=minecraft:waxed_weathered_cut_copper_slab
+shaped	minecraft:waxed_weathered_copper_bulb	4	3	.C.CBC.R.	B=minecraft:blaze_rod|C=minecraft:waxed_weathered_copper|R=minecraft:redstone
+shaped	minecraft:waxed_weathered_copper_grate	4	3	.M.M.M.M.	M=minecraft:waxed_weathered_copper
+shaped	minecraft:waxed_weathered_cut_copper	4	2	####	#=minecraft:waxed_weathered_copper
+shaped	minecraft:waxed_weathered_cut_copper_slab	6	1	###	#=minecraft:waxed_weathered_cut_copper
+shaped	minecraft:waxed_weathered_cut_copper_stairs	4	3	#..##.###	#=minecraft:waxed_weathered_cut_copper
+shaped	minecraft:wayfinder_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:terracotta|S=minecraft:wayfinder_armor_trim_smithing_template
+shaped	minecraft:weathered_chiseled_copper	1	2	##	#=minecraft:weathered_cut_copper_slab
+shaped	minecraft:weathered_copper_bulb	4	3	.C.CBC.R.	B=minecraft:blaze_rod|C=minecraft:weathered_copper|R=minecraft:redstone
+shaped	minecraft:weathered_copper_grate	4	3	.M.M.M.M.	M=minecraft:weathered_copper
+shaped	minecraft:weathered_cut_copper	4	2	####	#=minecraft:weathered_copper
+shaped	minecraft:weathered_cut_copper_slab	6	1	###	#=minecraft:weathered_cut_copper
+shaped	minecraft:weathered_cut_copper_stairs	4	3	#..##.###	#=minecraft:weathered_cut_copper
+shaped	minecraft:white_banner	1	3	######.|.	#=minecraft:white_wool||=minecraft:stick
+shaped	minecraft:white_bed	1	2	###XXX	#=minecraft:white_wool|X=#minecraft:planks
+shaped	minecraft:white_carpet	3	1	##	#=minecraft:white_wool
+shaped	minecraft:white_concrete_slab	6	1	###	#=minecraft:white_concrete
+shaped	minecraft:white_concrete_stairs	4	3	#..##.###	#=minecraft:white_concrete
+shaped	minecraft:white_cushion	1	1	###	#=minecraft:white_wool_slab
+shaped	minecraft:white_harness	1	2	LLLG#G	#=minecraft:white_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:white_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:white_dye
+shaped	minecraft:white_stained_glass_pane	16	2	######	#=minecraft:white_stained_glass
+shaped	minecraft:white_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:white_dye
+shaped	minecraft:white_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:white_dye
+shaped	minecraft:white_wool	1	2	####	#=minecraft:string
+shaped	minecraft:white_wool_slab	6	1	###	#=minecraft:white_wool
+shaped	minecraft:white_wool_stairs	4	3	#..##.###	#=minecraft:white_wool
+shaped	minecraft:wild_armor_trim_smithing_template	2	3	#S##C####	#=minecraft:diamond|C=minecraft:mossy_cobblestone|S=minecraft:wild_armor_trim_smithing_template
+shaped	minecraft:wolf_armor	1	3	X..XXXX.X	X=minecraft:armadillo_scute
+shaped	minecraft:wooden_axe	1	3	XXX#.#	#=minecraft:stick|X=#minecraft:wooden_tool_materials
+shaped	minecraft:wooden_hoe	1	3	XX.#.#	#=minecraft:stick|X=#minecraft:wooden_tool_materials
+shaped	minecraft:wooden_pickaxe	1	3	XXX.#..#.	#=minecraft:stick|X=#minecraft:wooden_tool_materials
+shaped	minecraft:wooden_shovel	1	3	X##	#=minecraft:stick|X=#minecraft:wooden_tool_materials
+shaped	minecraft:wooden_spear	1	3	..X.#.#..	#=minecraft:stick|X=#minecraft:wooden_tool_materials
+shaped	minecraft:wooden_sword	1	3	XX#	#=minecraft:stick|X=#minecraft:wooden_tool_materials
+shaped	minecraft:yellow_banner	1	3	######.|.	#=minecraft:yellow_wool||=minecraft:stick
+shaped	minecraft:yellow_bed	1	2	###XXX	#=minecraft:yellow_wool|X=#minecraft:planks
+shaped	minecraft:yellow_carpet	3	1	##	#=minecraft:yellow_wool
+shaped	minecraft:yellow_concrete_slab	6	1	###	#=minecraft:yellow_concrete
+shaped	minecraft:yellow_concrete_stairs	4	3	#..##.###	#=minecraft:yellow_concrete
+shaped	minecraft:yellow_cushion	1	1	###	#=minecraft:yellow_wool_slab
+shaped	minecraft:yellow_harness	1	2	LLLG#G	#=minecraft:yellow_wool|G=minecraft:glass|L=minecraft:leather
+shaped	minecraft:yellow_stained_glass	8	3	####X####	#=minecraft:glass|X=minecraft:yellow_dye
+shaped	minecraft:yellow_stained_glass_pane	16	2	######	#=minecraft:yellow_stained_glass
+shaped	minecraft:yellow_stained_glass_pane	8	3	####$####	#=minecraft:glass_pane|$=minecraft:yellow_dye
+shaped	minecraft:yellow_terracotta	8	3	####X####	#=minecraft:terracotta|X=minecraft:yellow_dye
+shaped	minecraft:yellow_wool_slab	6	1	###	#=minecraft:yellow_wool
+shaped	minecraft:yellow_wool_stairs	4	3	#..##.###	#=minecraft:yellow_wool
+shapeless	minecraft:acacia_button	1	minecraft:acacia_planks
+shapeless	minecraft:acacia_chest_boat	1	minecraft:chest;minecraft:acacia_boat
+shapeless	minecraft:acacia_planks	4	#minecraft:acacia_logs
+shapeless	minecraft:andesite	2	minecraft:diorite;minecraft:cobblestone
+shapeless	minecraft:bamboo_block	1	minecraft:bamboo;minecraft:bamboo;minecraft:bamboo;minecraft:bamboo;minecraft:bamboo;minecraft:bamboo;minecraft:bamboo;minecraft:bamboo;minecraft:bamboo
+shapeless	minecraft:bamboo_button	1	minecraft:bamboo_planks
+shapeless	minecraft:bamboo_chest_raft	1	minecraft:chest;minecraft:bamboo_raft
+shapeless	minecraft:bamboo_planks	2	#minecraft:bamboo_blocks
+shapeless	minecraft:beetroot_soup	1	minecraft:bowl;minecraft:beetroot;minecraft:beetroot;minecraft:beetroot;minecraft:beetroot;minecraft:beetroot;minecraft:beetroot
+shapeless	minecraft:birch_button	1	minecraft:birch_planks
+shapeless	minecraft:birch_chest_boat	1	minecraft:chest;minecraft:birch_boat
+shapeless	minecraft:birch_planks	4	#minecraft:birch_logs
+shapeless	minecraft:black_candle	1	minecraft:candle;minecraft:black_dye
+shapeless	minecraft:black_concrete_powder	8	minecraft:black_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:black_dye	1	minecraft:ink_sac
+shapeless	minecraft:black_dye	1	minecraft:wither_rose
+shapeless	minecraft:blaze_powder	2	minecraft:blaze_rod
+shapeless	minecraft:blue_candle	1	minecraft:candle;minecraft:blue_dye
+shapeless	minecraft:blue_concrete_powder	8	minecraft:blue_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:blue_dye	1	minecraft:lapis_lazuli
+shapeless	minecraft:blue_dye	1	minecraft:cornflower
+shapeless	minecraft:blue_ice	1	minecraft:packed_ice;minecraft:packed_ice;minecraft:packed_ice;minecraft:packed_ice;minecraft:packed_ice;minecraft:packed_ice;minecraft:packed_ice;minecraft:packed_ice;minecraft:packed_ice
+shapeless	minecraft:bone_meal	3	minecraft:bone
+shapeless	minecraft:bone_meal	9	minecraft:bone_block
+shapeless	minecraft:book	1	minecraft:paper;minecraft:paper;minecraft:paper;minecraft:leather
+shapeless	minecraft:bordure_indented_banner_pattern	1	minecraft:paper;minecraft:vine
+shapeless	minecraft:brown_candle	1	minecraft:candle;minecraft:brown_dye
+shapeless	minecraft:brown_concrete_powder	8	minecraft:brown_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:brown_dye	1	minecraft:cocoa_beans
+shapeless	minecraft:cherry_button	1	minecraft:cherry_planks
+shapeless	minecraft:cherry_chest_boat	1	minecraft:chest;minecraft:cherry_boat
+shapeless	minecraft:cherry_planks	4	#minecraft:cherry_logs
+shapeless	minecraft:chest_minecart	1	minecraft:chest;minecraft:minecart
+shapeless	minecraft:coal	9	minecraft:coal_block
+shapeless	minecraft:copper_ingot	9	minecraft:copper_block
+shapeless	minecraft:copper_ingot	9	minecraft:waxed_copper_block
+shapeless	minecraft:copper_nugget	9	minecraft:copper_ingot
+shapeless	minecraft:creeper_banner_pattern	1	minecraft:paper;minecraft:creeper_head
+shapeless	minecraft:crimson_button	1	minecraft:crimson_planks
+shapeless	minecraft:crimson_planks	4	#minecraft:crimson_stems
+shapeless	minecraft:cyan_candle	1	minecraft:candle;minecraft:cyan_dye
+shapeless	minecraft:cyan_concrete_powder	8	minecraft:cyan_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:cyan_dye	2	minecraft:blue_dye;minecraft:green_dye
+shapeless	minecraft:cyan_dye	2	minecraft:pitcher_plant
+shapeless	minecraft:dark_oak_button	1	minecraft:dark_oak_planks
+shapeless	minecraft:dark_oak_chest_boat	1	minecraft:chest;minecraft:dark_oak_boat
+shapeless	minecraft:dark_oak_planks	4	#minecraft:dark_oak_logs
+shapeless	minecraft:diamond	9	minecraft:diamond_block
+shapeless	minecraft:dried_kelp	9	minecraft:dried_kelp_block
+shapeless	minecraft:black_bed	1	minecraft:black_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed
+shapeless	minecraft:black_carpet	1	minecraft:black_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet
+shapeless	minecraft:black_cushion	1	minecraft:black_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion
+shapeless	minecraft:black_harness	1	minecraft:black_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness
+shapeless	minecraft:black_wool	1	minecraft:black_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool
+shapeless	minecraft:black_wool_slab	1	minecraft:black_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab
+shapeless	minecraft:black_wool_stairs	1	minecraft:black_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs
+shapeless	minecraft:blue_bed	1	minecraft:blue_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:blue_carpet	1	minecraft:blue_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:blue_cushion	1	minecraft:blue_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:blue_harness	1	minecraft:blue_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:blue_wool	1	minecraft:blue_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:blue_wool_slab	1	minecraft:blue_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:blue_wool_stairs	1	minecraft:blue_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:brown_bed	1	minecraft:brown_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:brown_carpet	1	minecraft:brown_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:brown_cushion	1	minecraft:brown_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:brown_harness	1	minecraft:brown_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:brown_wool	1	minecraft:brown_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:brown_wool_slab	1	minecraft:brown_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:brown_wool_stairs	1	minecraft:brown_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:cyan_bed	1	minecraft:cyan_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:cyan_carpet	1	minecraft:cyan_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:cyan_cushion	1	minecraft:cyan_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:cyan_harness	1	minecraft:cyan_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:cyan_wool	1	minecraft:cyan_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:cyan_wool_slab	1	minecraft:cyan_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:cyan_wool_stairs	1	minecraft:cyan_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:gray_bed	1	minecraft:gray_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:gray_carpet	1	minecraft:gray_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:gray_cushion	1	minecraft:gray_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:gray_harness	1	minecraft:gray_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:gray_wool	1	minecraft:gray_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:gray_wool_slab	1	minecraft:gray_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:gray_wool_stairs	1	minecraft:gray_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:green_bed	1	minecraft:green_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:green_carpet	1	minecraft:green_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:green_cushion	1	minecraft:green_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:green_harness	1	minecraft:green_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:green_wool	1	minecraft:green_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:green_wool_slab	1	minecraft:green_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:green_wool_stairs	1	minecraft:green_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:light_blue_bed	1	minecraft:light_blue_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:light_blue_carpet	1	minecraft:light_blue_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:light_blue_cushion	1	minecraft:light_blue_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:light_blue_harness	1	minecraft:light_blue_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:light_blue_wool	1	minecraft:light_blue_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:light_blue_wool_slab	1	minecraft:light_blue_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:light_blue_wool_stairs	1	minecraft:light_blue_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:light_gray_bed	1	minecraft:light_gray_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:light_gray_carpet	1	minecraft:light_gray_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:light_gray_cushion	1	minecraft:light_gray_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:light_gray_harness	1	minecraft:light_gray_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:light_gray_wool	1	minecraft:light_gray_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:light_gray_wool_slab	1	minecraft:light_gray_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:light_gray_wool_stairs	1	minecraft:light_gray_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:lime_bed	1	minecraft:lime_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:lime_carpet	1	minecraft:lime_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:lime_cushion	1	minecraft:lime_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:lime_harness	1	minecraft:lime_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:lime_wool	1	minecraft:lime_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:lime_wool_slab	1	minecraft:lime_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:lime_wool_stairs	1	minecraft:lime_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:magenta_bed	1	minecraft:magenta_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:magenta_carpet	1	minecraft:magenta_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:magenta_cushion	1	minecraft:magenta_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:magenta_harness	1	minecraft:magenta_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:magenta_wool	1	minecraft:magenta_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:magenta_wool_slab	1	minecraft:magenta_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:magenta_wool_stairs	1	minecraft:magenta_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:orange_bed	1	minecraft:orange_dye;minecraft:white_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:orange_carpet	1	minecraft:orange_dye;minecraft:white_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:orange_cushion	1	minecraft:orange_dye;minecraft:white_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:orange_harness	1	minecraft:orange_dye;minecraft:white_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:orange_wool	1	minecraft:orange_dye;minecraft:white_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:orange_wool_slab	1	minecraft:orange_dye;minecraft:white_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:orange_wool_stairs	1	minecraft:orange_dye;minecraft:white_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:pink_bed	1	minecraft:pink_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:pink_carpet	1	minecraft:pink_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:pink_cushion	1	minecraft:pink_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:pink_harness	1	minecraft:pink_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:pink_wool	1	minecraft:pink_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:pink_wool_slab	1	minecraft:pink_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:pink_wool_stairs	1	minecraft:pink_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:purple_bed	1	minecraft:purple_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:purple_carpet	1	minecraft:purple_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:purple_cushion	1	minecraft:purple_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:purple_harness	1	minecraft:purple_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:purple_wool	1	minecraft:purple_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:purple_wool_slab	1	minecraft:purple_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:purple_wool_stairs	1	minecraft:purple_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:red_bed	1	minecraft:red_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:black_bed
+shapeless	minecraft:red_carpet	1	minecraft:red_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:black_carpet
+shapeless	minecraft:red_cushion	1	minecraft:red_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:black_cushion
+shapeless	minecraft:red_harness	1	minecraft:red_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:black_harness
+shapeless	minecraft:red_wool	1	minecraft:red_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:black_wool
+shapeless	minecraft:red_wool_slab	1	minecraft:red_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:red_wool_stairs	1	minecraft:red_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:white_bed	1	minecraft:white_dye;minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:yellow_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:white_carpet	1	minecraft:white_dye;minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:yellow_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:white_cushion	1	minecraft:white_dye;minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:yellow_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:white_harness	1	minecraft:white_dye;minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:yellow_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:white_wool	1	minecraft:white_dye;minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:yellow_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:white_wool_slab	1	minecraft:white_dye;minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:yellow_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:white_wool_stairs	1	minecraft:white_dye;minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:yellow_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:yellow_bed	1	minecraft:yellow_dye;minecraft:white_bed,minecraft:orange_bed,minecraft:magenta_bed,minecraft:light_blue_bed,minecraft:lime_bed,minecraft:pink_bed,minecraft:gray_bed,minecraft:light_gray_bed,minecraft:cyan_bed,minecraft:purple_bed,minecraft:blue_bed,minecraft:brown_bed,minecraft:green_bed,minecraft:red_bed,minecraft:black_bed
+shapeless	minecraft:yellow_carpet	1	minecraft:yellow_dye;minecraft:white_carpet,minecraft:orange_carpet,minecraft:magenta_carpet,minecraft:light_blue_carpet,minecraft:lime_carpet,minecraft:pink_carpet,minecraft:gray_carpet,minecraft:light_gray_carpet,minecraft:cyan_carpet,minecraft:purple_carpet,minecraft:blue_carpet,minecraft:brown_carpet,minecraft:green_carpet,minecraft:red_carpet,minecraft:black_carpet
+shapeless	minecraft:yellow_cushion	1	minecraft:yellow_dye;minecraft:white_cushion,minecraft:orange_cushion,minecraft:magenta_cushion,minecraft:light_blue_cushion,minecraft:lime_cushion,minecraft:pink_cushion,minecraft:gray_cushion,minecraft:light_gray_cushion,minecraft:cyan_cushion,minecraft:purple_cushion,minecraft:blue_cushion,minecraft:brown_cushion,minecraft:green_cushion,minecraft:red_cushion,minecraft:black_cushion
+shapeless	minecraft:yellow_harness	1	minecraft:yellow_dye;minecraft:white_harness,minecraft:orange_harness,minecraft:magenta_harness,minecraft:light_blue_harness,minecraft:lime_harness,minecraft:pink_harness,minecraft:gray_harness,minecraft:light_gray_harness,minecraft:cyan_harness,minecraft:purple_harness,minecraft:blue_harness,minecraft:brown_harness,minecraft:green_harness,minecraft:red_harness,minecraft:black_harness
+shapeless	minecraft:yellow_wool	1	minecraft:yellow_dye;minecraft:white_wool,minecraft:orange_wool,minecraft:magenta_wool,minecraft:light_blue_wool,minecraft:lime_wool,minecraft:pink_wool,minecraft:gray_wool,minecraft:light_gray_wool,minecraft:cyan_wool,minecraft:purple_wool,minecraft:blue_wool,minecraft:brown_wool,minecraft:green_wool,minecraft:red_wool,minecraft:black_wool
+shapeless	minecraft:yellow_wool_slab	1	minecraft:yellow_dye;minecraft:white_wool_slab,minecraft:orange_wool_slab,minecraft:magenta_wool_slab,minecraft:light_blue_wool_slab,minecraft:lime_wool_slab,minecraft:pink_wool_slab,minecraft:gray_wool_slab,minecraft:light_gray_wool_slab,minecraft:cyan_wool_slab,minecraft:purple_wool_slab,minecraft:blue_wool_slab,minecraft:brown_wool_slab,minecraft:green_wool_slab,minecraft:red_wool_slab,minecraft:black_wool_slab
+shapeless	minecraft:yellow_wool_stairs	1	minecraft:yellow_dye;minecraft:white_wool_stairs,minecraft:orange_wool_stairs,minecraft:magenta_wool_stairs,minecraft:light_blue_wool_stairs,minecraft:lime_wool_stairs,minecraft:pink_wool_stairs,minecraft:gray_wool_stairs,minecraft:light_gray_wool_stairs,minecraft:cyan_wool_stairs,minecraft:purple_wool_stairs,minecraft:blue_wool_stairs,minecraft:brown_wool_stairs,minecraft:green_wool_stairs,minecraft:red_wool_stairs,minecraft:black_wool_stairs
+shapeless	minecraft:emerald	9	minecraft:emerald_block
+shapeless	minecraft:ender_eye	1	minecraft:ender_pearl;minecraft:blaze_powder
+shapeless	minecraft:fermented_spider_eye	1	minecraft:spider_eye;minecraft:brown_mushroom;minecraft:sugar
+shapeless	minecraft:field_masoned_banner_pattern	1	minecraft:paper;minecraft:bricks
+shapeless	minecraft:fire_charge	3	minecraft:gunpowder;minecraft:blaze_powder;minecraft:coal,minecraft:charcoal
+shapeless	minecraft:firework_rocket	3	minecraft:gunpowder;minecraft:paper
+shapeless	minecraft:flint_and_steel	1	minecraft:iron_ingot;minecraft:flint
+shapeless	minecraft:flower_banner_pattern	1	minecraft:paper;minecraft:oxeye_daisy
+shapeless	minecraft:furnace_minecart	1	minecraft:furnace;minecraft:minecart
+shapeless	minecraft:glow_item_frame	1	minecraft:item_frame;minecraft:glow_ink_sac
+shapeless	minecraft:gold_ingot	9	minecraft:gold_block
+shapeless	minecraft:gold_nugget	9	minecraft:gold_ingot
+shapeless	minecraft:granite	1	minecraft:diorite;minecraft:quartz
+shapeless	minecraft:gray_candle	1	minecraft:candle;minecraft:gray_dye
+shapeless	minecraft:gray_concrete_powder	8	minecraft:gray_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:gray_dye	2	minecraft:black_dye;minecraft:white_dye
+shapeless	minecraft:gray_dye	1	minecraft:closed_eyeblossom
+shapeless	minecraft:green_candle	1	minecraft:candle;minecraft:green_dye
+shapeless	minecraft:green_concrete_powder	8	minecraft:green_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:hay_block	1	minecraft:wheat;minecraft:wheat;minecraft:wheat;minecraft:wheat;minecraft:wheat;minecraft:wheat;minecraft:wheat;minecraft:wheat;minecraft:wheat
+shapeless	minecraft:honey_bottle	4	minecraft:honey_block;minecraft:glass_bottle;minecraft:glass_bottle;minecraft:glass_bottle;minecraft:glass_bottle
+shapeless	minecraft:hopper_minecart	1	minecraft:hopper;minecraft:minecart
+shapeless	minecraft:iron_ingot	9	minecraft:iron_block
+shapeless	minecraft:iron_nugget	9	minecraft:iron_ingot
+shapeless	minecraft:jungle_button	1	minecraft:jungle_planks
+shapeless	minecraft:jungle_chest_boat	1	minecraft:chest;minecraft:jungle_boat
+shapeless	minecraft:jungle_planks	4	#minecraft:jungle_logs
+shapeless	minecraft:lapis_lazuli	9	minecraft:lapis_block
+shapeless	minecraft:light_blue_candle	1	minecraft:candle;minecraft:light_blue_dye
+shapeless	minecraft:light_blue_concrete_powder	8	minecraft:light_blue_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:light_blue_dye	1	minecraft:blue_orchid
+shapeless	minecraft:light_blue_dye	2	minecraft:blue_dye;minecraft:white_dye
+shapeless	minecraft:light_gray_candle	1	minecraft:candle;minecraft:light_gray_dye
+shapeless	minecraft:light_gray_concrete_powder	8	minecraft:light_gray_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:light_gray_dye	1	minecraft:azure_bluet
+shapeless	minecraft:light_gray_dye	3	minecraft:black_dye;minecraft:white_dye;minecraft:white_dye
+shapeless	minecraft:light_gray_dye	2	minecraft:gray_dye;minecraft:white_dye
+shapeless	minecraft:light_gray_dye	1	minecraft:oxeye_daisy
+shapeless	minecraft:light_gray_dye	1	minecraft:white_tulip
+shapeless	minecraft:lime_candle	1	minecraft:candle;minecraft:lime_dye
+shapeless	minecraft:lime_concrete_powder	8	minecraft:lime_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:lime_dye	2	minecraft:green_dye;minecraft:white_dye
+shapeless	minecraft:magenta_candle	1	minecraft:candle;minecraft:magenta_dye
+shapeless	minecraft:magenta_concrete_powder	8	minecraft:magenta_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:magenta_dye	1	minecraft:allium
+shapeless	minecraft:magenta_dye	3	minecraft:blue_dye;minecraft:red_dye;minecraft:pink_dye
+shapeless	minecraft:magenta_dye	4	minecraft:blue_dye;minecraft:red_dye;minecraft:red_dye;minecraft:white_dye
+shapeless	minecraft:magenta_dye	2	minecraft:lilac
+shapeless	minecraft:magenta_dye	2	minecraft:purple_dye;minecraft:pink_dye
+shapeless	minecraft:magma_cream	1	minecraft:blaze_powder;minecraft:slime_ball
+shapeless	minecraft:mangrove_button	1	minecraft:mangrove_planks
+shapeless	minecraft:mangrove_chest_boat	1	minecraft:chest;minecraft:mangrove_boat
+shapeless	minecraft:mangrove_planks	4	#minecraft:mangrove_logs
+shapeless	minecraft:melon	1	minecraft:melon_slice;minecraft:melon_slice;minecraft:melon_slice;minecraft:melon_slice;minecraft:melon_slice;minecraft:melon_slice;minecraft:melon_slice;minecraft:melon_slice;minecraft:melon_slice
+shapeless	minecraft:melon_seeds	1	minecraft:melon_slice
+shapeless	minecraft:mojang_banner_pattern	1	minecraft:paper;minecraft:enchanted_golden_apple
+shapeless	minecraft:mossy_cobblestone	1	minecraft:cobblestone;minecraft:moss_block
+shapeless	minecraft:mossy_cobblestone	1	minecraft:cobblestone;minecraft:vine
+shapeless	minecraft:mossy_stone_bricks	1	minecraft:stone_bricks;minecraft:moss_block
+shapeless	minecraft:mossy_stone_bricks	1	minecraft:stone_bricks;minecraft:vine
+shapeless	minecraft:muddy_mangrove_roots	1	minecraft:mud;minecraft:mangrove_roots
+shapeless	minecraft:mushroom_stew	1	#minecraft:mushrooms;#minecraft:mushrooms;minecraft:bowl
+shapeless	minecraft:music_disc_5	1	minecraft:disc_fragment_5;minecraft:disc_fragment_5;minecraft:disc_fragment_5;minecraft:disc_fragment_5;minecraft:disc_fragment_5;minecraft:disc_fragment_5;minecraft:disc_fragment_5;minecraft:disc_fragment_5;minecraft:disc_fragment_5
+shapeless	minecraft:nether_wart_block	1	minecraft:nether_wart;minecraft:nether_wart;minecraft:nether_wart;minecraft:nether_wart;minecraft:nether_wart;minecraft:nether_wart;minecraft:nether_wart;minecraft:nether_wart;minecraft:nether_wart
+shapeless	minecraft:netherite_ingot	1	minecraft:netherite_scrap;minecraft:netherite_scrap;minecraft:netherite_scrap;minecraft:netherite_scrap;minecraft:gold_ingot;minecraft:gold_ingot;minecraft:gold_ingot;minecraft:gold_ingot
+shapeless	minecraft:netherite_ingot	9	minecraft:netherite_block
+shapeless	minecraft:oak_button	1	minecraft:oak_planks
+shapeless	minecraft:oak_chest_boat	1	minecraft:chest;minecraft:oak_boat
+shapeless	minecraft:oak_planks	4	#minecraft:oak_logs
+shapeless	minecraft:orange_candle	1	minecraft:candle;minecraft:orange_dye
+shapeless	minecraft:orange_concrete_powder	8	minecraft:orange_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:orange_dye	1	minecraft:open_eyeblossom
+shapeless	minecraft:orange_dye	1	minecraft:orange_tulip
+shapeless	minecraft:orange_dye	2	minecraft:red_dye;minecraft:yellow_dye
+shapeless	minecraft:orange_dye	1	minecraft:torchflower
+shapeless	minecraft:packed_ice	1	minecraft:ice;minecraft:ice;minecraft:ice;minecraft:ice;minecraft:ice;minecraft:ice;minecraft:ice;minecraft:ice;minecraft:ice
+shapeless	minecraft:packed_mud	1	minecraft:mud;minecraft:wheat
+shapeless	minecraft:pale_oak_button	1	minecraft:pale_oak_planks
+shapeless	minecraft:pale_oak_chest_boat	1	minecraft:chest;minecraft:pale_oak_boat
+shapeless	minecraft:pale_oak_planks	4	#minecraft:pale_oak_logs
+shapeless	minecraft:pink_candle	1	minecraft:candle;minecraft:pink_dye
+shapeless	minecraft:pink_concrete_powder	8	minecraft:pink_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:pink_dye	1	minecraft:cactus_flower
+shapeless	minecraft:pink_dye	2	minecraft:peony
+shapeless	minecraft:pink_dye	1	minecraft:pink_petals
+shapeless	minecraft:pink_dye	1	minecraft:pink_tulip
+shapeless	minecraft:pink_dye	2	minecraft:red_dye;minecraft:white_dye
+shapeless	minecraft:polished_blackstone_button	1	minecraft:polished_blackstone
+shapeless	minecraft:poplar_button	1	minecraft:poplar_planks
+shapeless	minecraft:poplar_chest_boat	1	minecraft:chest;minecraft:poplar_boat
+shapeless	minecraft:poplar_planks	4	#minecraft:poplar_logs
+shapeless	minecraft:potent_sulfur	1	minecraft:sulfur;minecraft:sulfur;minecraft:sulfur;minecraft:sulfur;minecraft:sulfur;minecraft:sulfur;minecraft:sulfur;minecraft:sulfur;minecraft:sulfur
+shapeless	minecraft:prismarine_bricks	1	minecraft:prismarine_shard;minecraft:prismarine_shard;minecraft:prismarine_shard;minecraft:prismarine_shard;minecraft:prismarine_shard;minecraft:prismarine_shard;minecraft:prismarine_shard;minecraft:prismarine_shard;minecraft:prismarine_shard
+shapeless	minecraft:pumpkin_pie	1	minecraft:pumpkin;minecraft:sugar;#minecraft:eggs
+shapeless	minecraft:pumpkin_seeds	4	minecraft:pumpkin
+shapeless	minecraft:purple_candle	1	minecraft:candle;minecraft:purple_dye
+shapeless	minecraft:purple_concrete_powder	8	minecraft:purple_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:purple_dye	2	minecraft:blue_dye;minecraft:red_dye
+shapeless	minecraft:rabbit_stew	1	minecraft:baked_potato;minecraft:cooked_rabbit;minecraft:bowl;minecraft:carrot;minecraft:brown_mushroom
+shapeless	minecraft:rabbit_stew	1	minecraft:baked_potato;minecraft:cooked_rabbit;minecraft:bowl;minecraft:carrot;minecraft:red_mushroom
+shapeless	minecraft:rabbit_stew	1	minecraft:baked_potato;minecraft:cooked_rabbit;minecraft:bowl;minecraft:carrot;minecraft:shelf_mushroom
+shapeless	minecraft:raw_copper	9	minecraft:raw_copper_block
+shapeless	minecraft:raw_gold	9	minecraft:raw_gold_block
+shapeless	minecraft:raw_iron	9	minecraft:raw_iron_block
+shapeless	minecraft:red_candle	1	minecraft:candle;minecraft:red_dye
+shapeless	minecraft:red_concrete_powder	8	minecraft:red_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:red_dye	1	minecraft:beetroot
+shapeless	minecraft:red_dye	1	minecraft:poppy
+shapeless	minecraft:red_dye	2	minecraft:rose_bush
+shapeless	minecraft:red_dye	1	minecraft:red_tulip
+shapeless	minecraft:redstone	9	minecraft:redstone_block
+shapeless	minecraft:resin_clump	9	minecraft:resin_block
+shapeless	minecraft:skull_banner_pattern	1	minecraft:paper;minecraft:wither_skeleton_skull
+shapeless	minecraft:slime_ball	9	minecraft:slime_block
+shapeless	minecraft:spruce_button	1	minecraft:spruce_planks
+shapeless	minecraft:spruce_chest_boat	1	minecraft:chest;minecraft:spruce_boat
+shapeless	minecraft:spruce_planks	4	#minecraft:spruce_logs
+shapeless	minecraft:stone_button	1	minecraft:stone
+shapeless	minecraft:sugar	3	minecraft:honey_bottle
+shapeless	minecraft:sugar	1	minecraft:sugar_cane
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:allium
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:azure_bluet
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:blue_orchid
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:closed_eyeblossom
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:cornflower
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:dandelion
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:golden_dandelion
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:lily_of_the_valley
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:open_eyeblossom
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:orange_tulip
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:oxeye_daisy
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:pink_tulip
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:poppy
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:red_tulip
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:torchflower
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:white_tulip
+shapeless	minecraft:suspicious_stew	1	minecraft:bowl;#minecraft:mushrooms;#minecraft:mushrooms;minecraft:wither_rose
+shapeless	minecraft:tnt_minecart	1	minecraft:tnt;minecraft:minecart
+shapeless	minecraft:trapped_chest	1	minecraft:chest;minecraft:tripwire_hook
+shapeless	minecraft:warped_button	1	minecraft:warped_planks
+shapeless	minecraft:warped_planks	4	#minecraft:warped_stems
+shapeless	minecraft:waxed_chiseled_copper	1	minecraft:chiseled_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_copper_bars	1	minecraft:copper_bars;minecraft:honeycomb
+shapeless	minecraft:waxed_copper_block	1	minecraft:copper_block;minecraft:honeycomb
+shapeless	minecraft:waxed_copper_bulb	1	minecraft:copper_bulb;minecraft:honeycomb
+shapeless	minecraft:waxed_copper_chain	1	minecraft:copper_chain;minecraft:honeycomb
+shapeless	minecraft:waxed_copper_chest	1	minecraft:copper_chest;minecraft:honeycomb
+shapeless	minecraft:waxed_copper_door	1	minecraft:copper_door;minecraft:honeycomb
+shapeless	minecraft:waxed_copper_golem_statue	1	minecraft:copper_golem_statue;minecraft:honeycomb
+shapeless	minecraft:waxed_copper_grate	1	minecraft:copper_grate;minecraft:honeycomb
+shapeless	minecraft:waxed_copper_lantern	1	minecraft:copper_lantern;minecraft:honeycomb
+shapeless	minecraft:waxed_copper_trapdoor	1	minecraft:copper_trapdoor;minecraft:honeycomb
+shapeless	minecraft:waxed_cut_copper	1	minecraft:cut_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_cut_copper_slab	1	minecraft:cut_copper_slab;minecraft:honeycomb
+shapeless	minecraft:waxed_cut_copper_stairs	1	minecraft:cut_copper_stairs;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_chiseled_copper	1	minecraft:exposed_chiseled_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_copper_bars	1	minecraft:exposed_copper_bars;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_copper_bulb	1	minecraft:exposed_copper_bulb;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_copper_chain	1	minecraft:exposed_copper_chain;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_copper_chest	1	minecraft:exposed_copper_chest;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_copper_door	1	minecraft:exposed_copper_door;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_copper	1	minecraft:exposed_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_copper_golem_statue	1	minecraft:exposed_copper_golem_statue;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_copper_grate	1	minecraft:exposed_copper_grate;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_copper_lantern	1	minecraft:exposed_copper_lantern;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_copper_trapdoor	1	minecraft:exposed_copper_trapdoor;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_cut_copper	1	minecraft:exposed_cut_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_cut_copper_slab	1	minecraft:exposed_cut_copper_slab;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_cut_copper_stairs	1	minecraft:exposed_cut_copper_stairs;minecraft:honeycomb
+shapeless	minecraft:waxed_exposed_lightning_rod	1	minecraft:exposed_lightning_rod;minecraft:honeycomb
+shapeless	minecraft:waxed_lightning_rod	1	minecraft:lightning_rod;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_chiseled_copper	1	minecraft:oxidized_chiseled_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_copper_bars	1	minecraft:oxidized_copper_bars;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_copper_bulb	1	minecraft:oxidized_copper_bulb;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_copper_chain	1	minecraft:oxidized_copper_chain;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_copper_chest	1	minecraft:oxidized_copper_chest;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_copper_door	1	minecraft:oxidized_copper_door;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_copper	1	minecraft:oxidized_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_copper_golem_statue	1	minecraft:oxidized_copper_golem_statue;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_copper_grate	1	minecraft:oxidized_copper_grate;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_copper_lantern	1	minecraft:oxidized_copper_lantern;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_copper_trapdoor	1	minecraft:oxidized_copper_trapdoor;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_cut_copper	1	minecraft:oxidized_cut_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_cut_copper_slab	1	minecraft:oxidized_cut_copper_slab;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_cut_copper_stairs	1	minecraft:oxidized_cut_copper_stairs;minecraft:honeycomb
+shapeless	minecraft:waxed_oxidized_lightning_rod	1	minecraft:oxidized_lightning_rod;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_chiseled_copper	1	minecraft:weathered_chiseled_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_copper_bars	1	minecraft:weathered_copper_bars;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_copper_bulb	1	minecraft:weathered_copper_bulb;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_copper_chain	1	minecraft:weathered_copper_chain;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_copper_chest	1	minecraft:weathered_copper_chest;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_copper_door	1	minecraft:weathered_copper_door;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_copper	1	minecraft:weathered_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_copper_golem_statue	1	minecraft:weathered_copper_golem_statue;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_copper_grate	1	minecraft:weathered_copper_grate;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_copper_lantern	1	minecraft:weathered_copper_lantern;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_copper_trapdoor	1	minecraft:weathered_copper_trapdoor;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_cut_copper	1	minecraft:weathered_cut_copper;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_cut_copper_slab	1	minecraft:weathered_cut_copper_slab;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_cut_copper_stairs	1	minecraft:weathered_cut_copper_stairs;minecraft:honeycomb
+shapeless	minecraft:waxed_weathered_lightning_rod	1	minecraft:weathered_lightning_rod;minecraft:honeycomb
+shapeless	minecraft:wheat	9	minecraft:hay_block
+shapeless	minecraft:white_candle	1	minecraft:candle;minecraft:white_dye
+shapeless	minecraft:white_concrete_powder	8	minecraft:white_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:white_dye	1	minecraft:bone_meal
+shapeless	minecraft:white_dye	1	minecraft:lily_of_the_valley
+shapeless	minecraft:wind_charge	4	minecraft:breeze_rod
+shapeless	minecraft:writable_book	1	minecraft:book;minecraft:ink_sac;minecraft:feather
+shapeless	minecraft:yellow_candle	1	minecraft:candle;minecraft:yellow_dye
+shapeless	minecraft:yellow_concrete_powder	8	minecraft:yellow_dye;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:sand;minecraft:gravel;minecraft:gravel;minecraft:gravel;minecraft:gravel
+shapeless	minecraft:yellow_dye	1	minecraft:dandelion
+shapeless	minecraft:yellow_dye	1	minecraft:golden_dandelion
+shapeless	minecraft:yellow_dye	2	minecraft:sunflower
+shapeless	minecraft:yellow_dye	1	minecraft:wildflowers
+smelting	minecraft:baked_potato	1	200	minecraft:potato
+smelting	minecraft:black_glazed_terracotta	1	200	minecraft:black_terracotta
+smelting	minecraft:blue_glazed_terracotta	1	200	minecraft:blue_terracotta
+smelting	minecraft:brick	1	200	minecraft:clay_ball
+smelting	minecraft:brown_glazed_terracotta	1	200	minecraft:brown_terracotta
+smelting	minecraft:charcoal	1	200	#minecraft:logs_that_burn
+smelting	minecraft:coal	1	200	minecraft:coal_ore
+smelting	minecraft:coal	1	200	minecraft:deepslate_coal_ore
+smelting	minecraft:cooked_beef	1	200	minecraft:beef
+smelting	minecraft:cooked_chicken	1	200	minecraft:chicken
+smelting	minecraft:cooked_cod	1	200	minecraft:cod
+smelting	minecraft:cooked_mutton	1	200	minecraft:mutton
+smelting	minecraft:cooked_porkchop	1	200	minecraft:porkchop
+smelting	minecraft:cooked_rabbit	1	200	minecraft:rabbit
+smelting	minecraft:cooked_salmon	1	200	minecraft:salmon
+smelting	minecraft:copper_ingot	1	200	minecraft:copper_ore
+smelting	minecraft:copper_ingot	1	200	minecraft:deepslate_copper_ore
+smelting	minecraft:copper_ingot	1	200	minecraft:raw_copper
+smelting	minecraft:copper_nugget	1	200	minecraft:copper_pickaxe,minecraft:copper_shovel,minecraft:copper_axe,minecraft:copper_hoe,minecraft:copper_sword,minecraft:copper_spear,minecraft:copper_helmet,minecraft:copper_chestplate,minecraft:copper_leggings,minecraft:copper_boots,minecraft:copper_horse_armor,minecraft:copper_nautilus_armor
+smelting	minecraft:cracked_deepslate_bricks	1	200	minecraft:deepslate_bricks
+smelting	minecraft:cracked_deepslate_tiles	1	200	minecraft:deepslate_tiles
+smelting	minecraft:cracked_nether_bricks	1	200	minecraft:nether_bricks
+smelting	minecraft:cracked_polished_blackstone_bricks	1	200	minecraft:polished_blackstone_bricks
+smelting	minecraft:cracked_stone_bricks	1	200	minecraft:stone_bricks
+smelting	minecraft:cyan_glazed_terracotta	1	200	minecraft:cyan_terracotta
+smelting	minecraft:deepslate	1	200	minecraft:cobbled_deepslate
+smelting	minecraft:diamond	1	200	minecraft:deepslate_diamond_ore
+smelting	minecraft:diamond	1	200	minecraft:diamond_ore
+smelting	minecraft:dried_kelp	1	200	minecraft:kelp
+smelting	minecraft:emerald	1	200	minecraft:deepslate_emerald_ore
+smelting	minecraft:emerald	1	200	minecraft:emerald_ore
+smelting	minecraft:glass	1	200	#minecraft:smelts_to_glass
+smelting	minecraft:gold_ingot	1	200	minecraft:deepslate_gold_ore
+smelting	minecraft:gold_ingot	1	200	minecraft:gold_ore
+smelting	minecraft:gold_ingot	1	200	minecraft:nether_gold_ore
+smelting	minecraft:gold_ingot	1	200	minecraft:raw_gold
+smelting	minecraft:gold_nugget	1	200	minecraft:golden_pickaxe,minecraft:golden_shovel,minecraft:golden_axe,minecraft:golden_hoe,minecraft:golden_sword,minecraft:golden_spear,minecraft:golden_helmet,minecraft:golden_chestplate,minecraft:golden_leggings,minecraft:golden_boots,minecraft:golden_horse_armor,minecraft:golden_nautilus_armor
+smelting	minecraft:gray_glazed_terracotta	1	200	minecraft:gray_terracotta
+smelting	minecraft:green_dye	1	200	minecraft:cactus
+smelting	minecraft:green_glazed_terracotta	1	200	minecraft:green_terracotta
+smelting	minecraft:iron_ingot	1	200	minecraft:deepslate_iron_ore
+smelting	minecraft:iron_ingot	1	200	minecraft:iron_ore
+smelting	minecraft:iron_ingot	1	200	minecraft:raw_iron
+smelting	minecraft:iron_nugget	1	200	minecraft:iron_pickaxe,minecraft:iron_shovel,minecraft:iron_axe,minecraft:iron_hoe,minecraft:iron_sword,minecraft:iron_spear,minecraft:iron_helmet,minecraft:iron_chestplate,minecraft:iron_leggings,minecraft:iron_boots,minecraft:iron_horse_armor,minecraft:chainmail_helmet,minecraft:chainmail_chestplate,minecraft:chainmail_leggings,minecraft:chainmail_boots,minecraft:iron_nautilus_armor
+smelting	minecraft:lapis_lazuli	1	200	minecraft:deepslate_lapis_ore
+smelting	minecraft:lapis_lazuli	1	200	minecraft:lapis_ore
+smelting	minecraft:leaf_litter	1	200	#minecraft:leaves
+smelting	minecraft:light_blue_glazed_terracotta	1	200	minecraft:light_blue_terracotta
+smelting	minecraft:light_gray_glazed_terracotta	1	200	minecraft:light_gray_terracotta
+smelting	minecraft:lime_dye	1	200	minecraft:sea_pickle
+smelting	minecraft:lime_glazed_terracotta	1	200	minecraft:lime_terracotta
+smelting	minecraft:magenta_glazed_terracotta	1	200	minecraft:magenta_terracotta
+smelting	minecraft:nether_brick	1	200	minecraft:netherrack
+smelting	minecraft:netherite_scrap	1	200	minecraft:ancient_debris
+smelting	minecraft:orange_glazed_terracotta	1	200	minecraft:orange_terracotta
+smelting	minecraft:pink_glazed_terracotta	1	200	minecraft:pink_terracotta
+smelting	minecraft:popped_chorus_fruit	1	200	minecraft:chorus_fruit
+smelting	minecraft:purple_glazed_terracotta	1	200	minecraft:purple_terracotta
+smelting	minecraft:quartz	1	200	minecraft:nether_quartz_ore
+smelting	minecraft:red_glazed_terracotta	1	200	minecraft:red_terracotta
+smelting	minecraft:redstone	1	200	minecraft:deepslate_redstone_ore
+smelting	minecraft:redstone	1	200	minecraft:redstone_ore
+smelting	minecraft:resin_brick	1	200	minecraft:resin_clump
+smelting	minecraft:smooth_basalt	1	200	minecraft:basalt
+smelting	minecraft:smooth_quartz	1	200	minecraft:quartz_block
+smelting	minecraft:smooth_red_sandstone	1	200	minecraft:red_sandstone
+smelting	minecraft:smooth_sandstone	1	200	minecraft:sandstone
+smelting	minecraft:smooth_stone	1	200	minecraft:stone
+smelting	minecraft:sponge	1	200	minecraft:wet_sponge
+smelting	minecraft:stone	1	200	minecraft:cobblestone
+smelting	minecraft:terracotta	1	200	minecraft:clay
+smelting	minecraft:white_glazed_terracotta	1	200	minecraft:white_terracotta
+smelting	minecraft:yellow_glazed_terracotta	1	200	minecraft:yellow_terracotta

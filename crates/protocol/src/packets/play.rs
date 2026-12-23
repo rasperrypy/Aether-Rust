@@ -243,11 +243,17 @@ pub enum Clientbound {
         length: i32,
         matches: Vec<(String, Option<Tag>)>,
     },
+    ContainerClose { window_id: i32 },
     ContainerSetContent {
         window_id: i32,
         state_id: i32,
         items: Vec<ItemStack>,
         carried: ItemStack,
+    },
+    ContainerSetProperty {
+        window_id: i32,
+        property: i16,
+        value: i16,
     },
     ContainerSetSlot {
         window_id: i32,
@@ -270,6 +276,11 @@ pub enum Clientbound {
         warning_time: i32,
     },
     KeepAlive { id: i64 },
+    OpenScreen {
+        window_id: i32,
+        window_type: i32,
+        title: Tag,
+    },
     LightUpdate {
         x: i32,
         z: i32,
@@ -370,7 +381,9 @@ impl Clientbound {
             Clientbound::ChunkBatchFinished { .. } => ids::play_clientbound::CHUNK_BATCH_FINISHED,
             Clientbound::ChunkBatchStart => ids::play_clientbound::CHUNK_BATCH_START,
             Clientbound::CommandSuggestions { .. } => ids::play_clientbound::COMMAND_SUGGESTIONS,
+            Clientbound::ContainerClose { .. } => ids::play_clientbound::CONTAINER_CLOSE,
             Clientbound::ContainerSetContent { .. } => ids::play_clientbound::CONTAINER_SET_CONTENT,
+            Clientbound::ContainerSetProperty { .. } => ids::play_clientbound::CONTAINER_SET_DATA,
             Clientbound::ContainerSetSlot { .. } => ids::play_clientbound::CONTAINER_SET_SLOT,
             Clientbound::Disconnect { .. } => ids::play_clientbound::DISCONNECT,
             Clientbound::EntityEvent { .. } => ids::play_clientbound::ENTITY_EVENT,
@@ -378,6 +391,7 @@ impl Clientbound {
             Clientbound::GameEvent { .. } => ids::play_clientbound::GAME_EVENT,
             Clientbound::InitializeBorder { .. } => ids::play_clientbound::INITIALIZE_BORDER,
             Clientbound::KeepAlive { .. } => ids::play_clientbound::KEEP_ALIVE,
+            Clientbound::OpenScreen { .. } => ids::play_clientbound::OPEN_SCREEN,
             Clientbound::LightUpdate { .. } => ids::play_clientbound::LIGHT_UPDATE,
             Clientbound::Login(_) => ids::play_clientbound::LOGIN,
             Clientbound::Ping { .. } => ids::play_clientbound::PING,
@@ -456,6 +470,7 @@ impl Clientbound {
                     w.write_optional_nbt(tooltip.as_ref());
                 }
             }
+            Clientbound::ContainerClose { window_id } => w.write_varint(*window_id),
             Clientbound::ContainerSetContent { window_id, state_id, items, carried } => {
                 w.write_varint(*window_id);
                 w.write_varint(*state_id);
@@ -464,6 +479,11 @@ impl Clientbound {
                     item.encode(&mut w);
                 }
                 carried.encode(&mut w);
+            }
+            Clientbound::ContainerSetProperty { window_id, property, value } => {
+                w.write_varint(*window_id);
+                w.write_i16(*property);
+                w.write_i16(*value);
             }
             Clientbound::ContainerSetSlot { window_id, state_id, slot, item } => {
                 w.write_varint(*window_id);
@@ -505,6 +525,11 @@ impl Clientbound {
                 w.write_varint(*warning_time);
             }
             Clientbound::KeepAlive { id } => w.write_i64(*id),
+            Clientbound::OpenScreen { window_id, window_type, title } => {
+                w.write_varint(*window_id);
+                w.write_varint(*window_type);
+                w.write_nbt(title);
+            }
             Clientbound::LightUpdate { x, z, data } => {
                 w.write_varint(*x);
                 w.write_varint(*z);
@@ -742,6 +767,16 @@ pub enum Serverbound {
     ClientTickEnd,
     CommandSuggestion { transaction_id: i32, text: String },
     ConfigurationAcknowledged,
+    ContainerButtonClick { window_id: i32, button_id: i32 },
+    ContainerClick {
+        window_id: i32,
+        state_id: i32,
+        slot: i16,
+        button: i8,
+        mode: i32,
+        changed: Vec<(i16, ItemStack)>,
+        carried: ItemStack,
+    },
     ContainerClose { window_id: i32 },
     ContainerSlotStateChanged { slot_id: i32, window_id: i32, state: bool },
     CustomPayload { channel: String, data: Vec<u8> },
@@ -754,9 +789,11 @@ pub enum Serverbound {
     PlayerAction { status: i32, x: i32, y: i32, z: i32, face: i8, sequence: i32 },
     PlayerCommand { entity_id: i32, action: i32, data: i32 },
     PlayerInput { flags: u8 },
+    PlaceRecipe { window_id: i32, recipe_id: i32, make_all: bool },
     PlayerLoaded,
     Pong { id: i32 },
     SetCarriedItem { slot: i16 },
+    SetCreativeModeSlot { slot: i16, item: ItemStack },
     UseItem { hand: i32, sequence: i32, yaw: f32, pitch: f32 },
     UseItemOn {
         hand: i32,
@@ -795,6 +832,29 @@ fn skip_chat_proof(r: &mut Reader, signed: bool) -> Result<(), ProtocolError> {
     let _acknowledged = r.read_fixed(3)?;
     let _checksum = r.read_u8()?;
     Ok(())
+}
+
+/// Decodes a slot (26.3 format: count, then item id, added components and
+/// removed components when non-empty). Stacks with data components are
+/// rejected because Aether does not model components.
+pub fn read_slot(r: &mut Reader) -> Result<ItemStack, ProtocolError> {
+    let count = r.read_varint()?;
+    if count <= 0 {
+        return Ok(ItemStack::EMPTY);
+    }
+    let item_id = r.read_varint()?;
+    let added = r.read_varint()?;
+    let removed = r.read_varint()?;
+    if added != 0 || removed != 0 {
+        return Err(ProtocolError::InvalidEnum {
+            name: "item data components",
+            value: added.max(removed),
+        });
+    }
+    if item_id <= 0 {
+        return Ok(ItemStack::EMPTY);
+    }
+    Ok(ItemStack::new(item_id, count.min(64)))
 }
 
 /// Decodes a play-state packet body. Unsupported ids return
@@ -836,6 +896,29 @@ pub fn decode_serverbound(id: i32, r: &mut Reader) -> Result<Serverbound, Protoc
             text: r.read_string(32767)?,
         },
         sb::CONFIGURATION_ACKNOWLEDGED => Serverbound::ConfigurationAcknowledged,
+        sb::CONTAINER_BUTTON_CLICK => Serverbound::ContainerButtonClick {
+            window_id: r.read_varint()?,
+            button_id: r.read_varint()?,
+        },
+        sb::CONTAINER_CLICK => {
+            let window_id = r.read_varint()?;
+            let state_id = r.read_varint()?;
+            let slot = r.read_i16()?;
+            let button = r.read_i8()?;
+            let mode = r.read_varint()?;
+            let count = r.read_varint()?;
+            if !(0..=128).contains(&count) {
+                return Err(ProtocolError::InvalidEnum { name: "changed slots count", value: count });
+            }
+            let mut changed = Vec::with_capacity(count as usize);
+            for _ in 0..count {
+                let changed_slot = r.read_i16()?;
+                let stack = read_slot(r)?;
+                changed.push((changed_slot, stack));
+            }
+            let carried = read_slot(r)?;
+            Serverbound::ContainerClick { window_id, state_id, slot, button, mode, changed, carried }
+        }
         sb::CONTAINER_CLOSE => Serverbound::ContainerClose { window_id: r.read_varint()? },
         sb::CONTAINER_SLOT_STATE_CHANGED => Serverbound::ContainerSlotStateChanged {
             slot_id: r.read_varint()?,
@@ -882,9 +965,18 @@ pub fn decode_serverbound(id: i32, r: &mut Reader) -> Result<Serverbound, Protoc
             data: r.read_varint()?,
         },
         sb::PLAYER_INPUT => Serverbound::PlayerInput { flags: r.read_u8()? },
+        sb::PLACE_RECIPE => Serverbound::PlaceRecipe {
+            window_id: r.read_varint()?,
+            recipe_id: r.read_varint()?,
+            make_all: r.read_bool()?,
+        },
         sb::PLAYER_LOADED => Serverbound::PlayerLoaded,
         sb::PONG => Serverbound::Pong { id: r.read_i32()? },
         sb::SET_CARRIED_ITEM => Serverbound::SetCarriedItem { slot: r.read_i16()? },
+        sb::SET_CREATIVE_MODE_SLOT => Serverbound::SetCreativeModeSlot {
+            slot: r.read_i16()?,
+            item: read_slot(r)?,
+        },
         sb::USE_ITEM => Serverbound::UseItem {
             hand: r.read_varint()?,
             sequence: r.read_varint()?,

@@ -6,8 +6,10 @@
 
 pub mod commands;
 pub mod connection;
+pub mod containers;
 pub mod core;
 pub mod mobs;
+pub mod recipes;
 
 use std::collections::HashSet;
 use std::error::Error;
