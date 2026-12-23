@@ -26,7 +26,9 @@ use tokio::sync::{mpsc, watch};
 use tracing::{debug, info, warn};
 
 use crate::commands;
+use crate::containers::{self, BlockEntity, BlockEntityKind, MenuKind, OpenMenu};
 use crate::mobs::{self, MobKind};
+use crate::recipes;
 use crate::{CoreEvent, JoinRequest, Shared};
 
 struct Player {
@@ -136,6 +138,12 @@ pub struct Core {
     arrows: HashMap<i32, Arrow>,
     /// Chunks whose saved entities were already handed to the simulation.
     entity_chunks_loaded: HashSet<(i32, i32)>,
+    /// Chests, furnaces and other stored block entities by block position.
+    block_entities: HashMap<(i32, i32, i32), BlockEntity>,
+    /// Menus open per player (window 0 is created on demand).
+    menus: HashMap<u64, OpenMenu>,
+    /// Chunks whose saved block entities were already handed to the core.
+    block_entity_chunks_loaded: HashSet<(i32, i32)>,
     /// Boolean game rules, persisted in level.dat.
     game_rules: HashMap<String, bool>,
     /// 0 = clear, 1 = rain, 2 = thunder.
@@ -212,6 +220,9 @@ impl Core {
             mobs: HashMap::new(),
             arrows: HashMap::new(),
             entity_chunks_loaded: HashSet::new(),
+            block_entities: HashMap::new(),
+            menus: HashMap::new(),
+            block_entity_chunks_loaded: HashSet::new(),
             game_rules,
             weather,
             weather_timer,
@@ -816,6 +827,13 @@ impl Core {
     }
 
     fn remove_player(&mut self, conn: u64, reason: &str, announce: bool) {
+        if !self.players.contains_key(&conn) {
+            return;
+        }
+        // Put items from an open crafting grid or cursor back before saving.
+        if self.menus.contains_key(&conn) {
+            self.return_menu_items(conn);
+        }
         let Some(player) = self.players.remove(&conn) else { return };
         self.shared.online.store(self.players.len(), Ordering::Relaxed);
         self.metrics.online = self.players.len();
@@ -951,6 +969,19 @@ impl Core {
             S::UseItemOn { x, y, z, face, inside_block, sequence, .. } => {
                 self.handle_use_item_on(conn, x, y, z, face, inside_block, sequence);
             }
+            S::ContainerClick { window_id, slot, button, mode, .. } => {
+                self.handle_container_click(conn, window_id, slot, button, mode);
+            }
+            S::ContainerClose { window_id } => self.handle_container_close(conn, window_id),
+            S::ContainerButtonClick { .. } => {}
+            S::SetCreativeModeSlot { slot, item } => self.handle_creative_slot(conn, slot, item),
+            S::PlaceRecipe { .. } => {
+                // Recipe auto-fill is not implemented; resync the menu to
+                // undo the client-side preview.
+                if self.menus.contains_key(&conn) {
+                    self.sync_menu(conn);
+                }
+            }
             S::CommandSuggestion { transaction_id, text } => {
                 let names: Vec<String> = self.players.values().map(|p| p.name.clone()).collect();
                 let (start, length, found) = commands::suggestions(&text, &names);
@@ -1082,6 +1113,7 @@ impl Core {
         if (cx, cz) != old_center {
             self.send_view_chunks(conn, cx, cz, Some((cx, cz)));
         }
+        self.check_menu_distance(conn);
     }
 
     /// Sends the chunk center and all view chunks not yet sent to the player.
@@ -1111,6 +1143,9 @@ impl Core {
         // Light all newly loaded or generated chunks (and spread light across
         // their borders) before the chunk packets are encoded.
         self.world.ensure_light_loaded();
+        for &(x, z) in &needed {
+            self.load_chunk_block_entities(x, z);
+        }
         if let Some((x, z)) = center {
             self.queue_packet(conn, &Clientbound::SetCenterChunk { x, z });
         }
@@ -1135,7 +1170,8 @@ impl Core {
         }
         self.queue_packet(conn, &Clientbound::ChunkBatchStart);
         for &(x, z) in &needed {
-            let packet = self.world.chunk_packet(x, z);
+            let blocks = self.chunk_block_entities(x, z);
+            let packet = self.world.chunk_packet_with_blocks(x, z, &blocks);
             self.send_to(conn, packet);
             self.metrics.chunks_sent += 1;
         }
@@ -1212,6 +1248,7 @@ impl Core {
 
     /// Changes a block, broadcasts it and schedules neighbour checks.
     fn set_block_notify(&mut self, x: i32, y: i32, z: i32, state: u32) -> bool {
+        let old = self.world.get_block(x, y, z);
         if !self.world.set_block(x, y, z, state) {
             return false;
         }
@@ -1219,6 +1256,7 @@ impl Core {
         self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: state as i32 });
         self.mark_light_dirty(x, z);
         self.on_block_changed(x, y, z);
+        self.sync_block_entity(x, y, z, old);
         true
     }
 
@@ -1442,6 +1480,7 @@ impl Core {
         self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: air as i32 });
         self.mark_light_dirty(x, z);
         self.on_block_changed(x, y, z);
+        self.sync_block_entity(x, y, z, old);
         if gamemode == 0 {
             if let Some(drop) = block_drop(old) {
                 self.spawn_item(drop, x as f64 + 0.5, y as f64 + 0.25, z as f64 + 0.5, 0.0, 0.15, 0.0);
@@ -1470,6 +1509,34 @@ impl Core {
         };
         if gamemode != 0 && gamemode != 1 {
             return; // only survival and creative can place blocks
+        }
+        // Interact with container and crafting blocks before item use.
+        let (ix, iy, iz) = match face {
+            0 => (0, -1, 0),
+            1 => (0, 1, 0),
+            2 => (0, 0, -1),
+            3 => (0, 0, 1),
+            4 => (-1, 0, 0),
+            5 => (1, 0, 0),
+            _ => (0, 1, 0),
+        };
+        let (bx, by, bz) = if inside_block { (x + ix, y + iy, z + iz) } else { (x, y, z) };
+        let reach = (bx as f64 + 0.5 - px).powi(2)
+            + (by as f64 + 0.5 - (py + 1.62)).powi(2)
+            + (bz as f64 + 0.5 - pz).powi(2);
+        if reach <= 36.0 && (MIN_Y..=MAX_Y).contains(&by) {
+            let state = self.world.get_block(bx, by, bz);
+            let menu_kind = match data::block_name(state) {
+                Some("minecraft:chest") => Some(MenuKind::Chest),
+                Some("minecraft:furnace") => Some(MenuKind::Furnace),
+                Some("minecraft:crafting_table") => Some(MenuKind::CraftingTable),
+                _ => None,
+            };
+            if let Some(kind) = menu_kind {
+                let pos = if kind == MenuKind::CraftingTable { None } else { Some((bx, by, bz)) };
+                self.open_menu(conn, kind, pos);
+                return;
+            }
         }
         if item.is_empty() {
             return;
@@ -1510,6 +1577,7 @@ impl Core {
         self.broadcast_packet(&Clientbound::BlockUpdate { x: tx, y: ty, z: tz, state: block_state as i32 });
         self.mark_light_dirty(tx, tz);
         self.on_block_changed(tx, ty, tz);
+        self.sync_block_entity(tx, ty, tz, existing);
         if gamemode == 0 {
             let slot = 36 + held;
             if let Some(p) = self.players.get_mut(&conn) {
@@ -1519,6 +1587,444 @@ impl Core {
                 }
             }
             self.sync_slot(conn, slot);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Containers and crafting
+    // -----------------------------------------------------------------------
+
+    /// Creates or replaces the player's menu, sends `open_screen` and the
+    /// initial `container_set_content`.
+    fn open_menu(&mut self, conn: u64, kind: MenuKind, pos: Option<(i32, i32, i32)>) {
+        if self.menus.contains_key(&conn) {
+            self.return_menu_items(conn);
+            self.sync_inventory(conn);
+        }
+        if let Some((x, y, z)) = pos {
+            let state = self.world.get_block(x, y, z);
+            if let Some(be_kind) = data::block_name(state).and_then(BlockEntityKind::from_block_name) {
+                self.block_entities.entry((x, y, z)).or_insert_with(|| BlockEntity::new(be_kind));
+            }
+        }
+        let state = self.next_container_state();
+        let menu = OpenMenu::new(kind, pos, state);
+        self.menus.insert(conn, menu);
+        let title = match kind {
+            MenuKind::CraftingTable => "Crafting Table",
+            MenuKind::Furnace => "Furnace",
+            MenuKind::Chest => "Chest",
+            MenuKind::Inventory => "Inventory",
+        };
+        self.queue_packet(
+            conn,
+            &Clientbound::OpenScreen {
+                window_id: kind.window_id(),
+                window_type: kind.window_type(),
+                title: Tag::String(title.into()),
+            },
+        );
+        self.sync_menu(conn);
+        if kind == MenuKind::Furnace {
+            if let Some(be) = pos.and_then(|p| self.block_entities.get(&p)) {
+                let props = be.props();
+                for (i, value) in props.iter().enumerate() {
+                    self.queue_packet(conn, &Clientbound::ContainerSetProperty { window_id: 1, property: i as i16, value: *value });
+                }
+                if let Some(menu) = self.menus.get_mut(&conn) {
+                    menu.props = props;
+                }
+            }
+        }
+    }
+
+    fn next_container_state(&mut self) -> i32 {
+        self.container_state = self.container_state.wrapping_add(1);
+        self.container_state
+    }
+
+    /// Snapshot of all client-visible slots of the player's open menu.
+    fn menu_slots(&self, conn: u64) -> Vec<ItemStack> {
+        let Some(menu) = self.menus.get(&conn) else { return Vec::new() };
+        let l = containers::layout(menu.kind);
+        let mut slots = vec![ItemStack::EMPTY; l.total];
+        match menu.kind {
+            MenuKind::Inventory => {
+                slots[1..5].copy_from_slice(&menu.grid[..4]);
+                if let Some(p) = self.players.get(&conn) {
+                    slots[5..46].copy_from_slice(&p.inventory[5..46]);
+                }
+            }
+            MenuKind::Chest => {
+                if let Some(be) = menu.pos.and_then(|p| self.block_entities.get(&p)) {
+                    slots[..27].copy_from_slice(&be.slots[..27]);
+                }
+                if let Some(p) = self.players.get(&conn) {
+                    slots[27..54].copy_from_slice(&p.inventory[9..36]);
+                    slots[54..63].copy_from_slice(&p.inventory[36..45]);
+                }
+            }
+            MenuKind::CraftingTable => {
+                slots[1..10].copy_from_slice(&menu.grid[..9]);
+                if let Some(p) = self.players.get(&conn) {
+                    slots[10..37].copy_from_slice(&p.inventory[9..36]);
+                    slots[37..46].copy_from_slice(&p.inventory[36..45]);
+                }
+            }
+            MenuKind::Furnace => {
+                if let Some(be) = menu.pos.and_then(|p| self.block_entities.get(&p)) {
+                    slots[..3].copy_from_slice(&be.slots[..3]);
+                }
+                if let Some(p) = self.players.get(&conn) {
+                    slots[3..30].copy_from_slice(&p.inventory[9..36]);
+                    slots[30..39].copy_from_slice(&p.inventory[36..45]);
+                }
+            }
+        }
+        if let (Some(r), Some((start, width))) = (l.result, l.grid) {
+            slots[r] = recipes::match_crafting(&slots[start..start + width * width], width);
+        }
+        slots
+    }
+
+    /// Writes a client-ordered slot snapshot back to the menu, block entity
+    /// and player inventory.
+    fn writeback_menu_slots(&mut self, conn: u64, slots: &[ItemStack]) {
+        let Some((kind, pos)) = self.menus.get(&conn).map(|m| (m.kind, m.pos)) else { return };
+        match kind {
+            MenuKind::Inventory => {
+                if let Some(menu) = self.menus.get_mut(&conn) {
+                    menu.grid.copy_from_slice(&slots[1..5]);
+                }
+            }
+            MenuKind::CraftingTable => {
+                if let Some(menu) = self.menus.get_mut(&conn) {
+                    menu.grid.copy_from_slice(&slots[1..10]);
+                }
+            }
+            MenuKind::Chest => {
+                if let Some(be) = pos.and_then(|p| self.block_entities.get_mut(&p)) {
+                    be.slots.copy_from_slice(&slots[..27]);
+                }
+            }
+            MenuKind::Furnace => {
+                if let Some(be) = pos.and_then(|p| self.block_entities.get_mut(&p)) {
+                    be.slots.copy_from_slice(&slots[..3]);
+                }
+            }
+        }
+        if let Some(p) = self.players.get_mut(&conn) {
+            match kind {
+                MenuKind::Inventory => p.inventory[5..46].copy_from_slice(&slots[5..46]),
+                MenuKind::Chest => {
+                    p.inventory[9..36].copy_from_slice(&slots[27..54]);
+                    p.inventory[36..45].copy_from_slice(&slots[54..63]);
+                }
+                MenuKind::CraftingTable => {
+                    p.inventory[9..36].copy_from_slice(&slots[10..37]);
+                    p.inventory[36..45].copy_from_slice(&slots[37..46]);
+                }
+                MenuKind::Furnace => {
+                    p.inventory[9..36].copy_from_slice(&slots[3..30]);
+                    p.inventory[36..45].copy_from_slice(&slots[30..39]);
+                }
+            }
+        }
+    }
+
+    /// Sends the full content and cursor stack of the player's open menu.
+    fn sync_menu(&mut self, conn: u64) {
+        if !self.menus.contains_key(&conn) {
+            return;
+        }
+        let state = self.next_container_state();
+        let Some((window_id, carried)) = self.menus.get_mut(&conn).map(|m| {
+            m.state_id = state;
+            (m.window_id, m.carried)
+        }) else {
+            return;
+        };
+        let items = self.menu_slots(conn);
+        self.queue_packet(
+            conn,
+            &Clientbound::ContainerSetContent { window_id, state_id: state, items, carried },
+        );
+    }
+
+    /// Removes the player's menu and returns grid and cursor items to the
+    /// inventory (dropping what does not fit).
+    fn return_menu_items(&mut self, conn: u64) {
+        let Some(menu) = self.menus.remove(&conn) else { return };
+        let (sync_window, kind) = (menu.window_id, menu.kind);
+        let _ = (sync_window, kind);
+        let mut leftover = Vec::new();
+        for stack in menu.grid.into_iter().chain(std::iter::once(menu.carried)) {
+            if stack.is_empty() {
+                continue;
+            }
+            let rest = self.add_to_inventory(conn, stack);
+            if !rest.is_empty() {
+                leftover.push(rest);
+            }
+        }
+        if let Some((x, y, z)) = self.players.get(&conn).map(|p| (p.x, p.y + 1.3, p.z)) {
+            for rest in leftover {
+                let vx = (rand::random::<f64>() - 0.5) * 0.2;
+                let vz = (rand::random::<f64>() - 0.5) * 0.2;
+                self.spawn_item(rest, x, y, z, vx, 0.2, vz);
+            }
+        }
+    }
+
+    /// Server-initiated close: returns items, tells the client to close the
+    /// screen and resyncs the inventory window.
+    fn close_menu(&mut self, conn: u64, send_close: bool) {
+        let Some((window_id, has_items)) = self.menus.get(&conn).map(|m| {
+            (m.window_id, m.carried.is_empty() && m.grid.iter().all(|s| s.is_empty()))
+        }) else {
+            return;
+        };
+        let _ = has_items;
+        self.return_menu_items(conn);
+        if send_close {
+            if window_id != 0 {
+                self.queue_packet(conn, &Clientbound::ContainerClose { window_id });
+            }
+            self.sync_inventory(conn);
+        }
+    }
+
+    fn check_menu_distance(&mut self, conn: u64) {
+        let Some((kind, pos, px, py, pz)) = self
+            .menus
+            .get(&conn)
+            .map(|m| (m.kind, m.pos, 0.0, 0.0, 0.0))
+            .map(|(kind, pos, _, _, _)| {
+                let p = self.players.get(&conn).map(|p| (p.x, p.y, p.z)).unwrap_or((0.0, 0.0, 0.0));
+                (kind, pos, p.0, p.1, p.2)
+            })
+        else {
+            return;
+        };
+        if kind == MenuKind::Inventory {
+            return;
+        }
+        let Some((bx, by, bz)) = pos else { return };
+        let dx = bx as f64 + 0.5 - px;
+        let dy = by as f64 + 0.5 - (py + 1.62);
+        let dz = bz as f64 + 0.5 - pz;
+        if dx * dx + dy * dy + dz * dz > 64.0 {
+            self.close_menu(conn, true);
+        }
+    }
+
+    fn handle_container_click(&mut self, conn: u64, window_id: i32, slot: i16, button: i8, mode: i32) {
+        let Some((kind, menu_window)) = self.menus.get(&conn).map(|m| (m.kind, m.window_id)) else {
+            if window_id != 0 {
+                return;
+            }
+            let state = self.next_container_state();
+            self.menus.insert(conn, OpenMenu::new(MenuKind::Inventory, None, state));
+            (MenuKind::Inventory, 0)
+        };
+        if window_id != menu_window {
+            self.sync_menu(conn);
+            return;
+        }
+        let l = containers::layout(kind);
+        let mut slots = self.menu_slots(conn);
+        let mut carried = self.menus.get(&conn).map(|m| m.carried).unwrap_or(ItemStack::EMPTY);
+        let creative = self.players.get(&conn).map(|p| p.gamemode == 1).unwrap_or(false);
+        let dropped = containers::apply_click(&l, &mut slots, &mut carried, slot as i32, button, mode, creative);
+        self.writeback_menu_slots(conn, &slots);
+        if let Some(menu) = self.menus.get_mut(&conn) {
+            menu.carried = carried;
+        }
+        if !dropped.is_empty() {
+            if let Some((x, y, z, yaw)) = self.players.get(&conn).map(|p| (p.x, p.y + 1.3, p.z, p.yaw)) {
+                let yaw = (yaw as f64).to_radians();
+                let (vx, vz) = (-yaw.sin() * 0.3, yaw.cos() * 0.3);
+                for item in dropped {
+                    self.spawn_item(item, x, y, z, vx, 0.2, vz);
+                }
+            }
+        }
+        self.sync_menu(conn);
+    }
+
+    fn handle_container_close(&mut self, conn: u64, window_id: i32) {
+        let Some(menu_window) = self.menus.get(&conn).map(|m| m.window_id) else { return };
+        if window_id != menu_window && window_id != 0 {
+            return;
+        }
+        self.return_menu_items(conn);
+        self.sync_inventory(conn);
+    }
+
+    /// Handles `set_creative_mode_slot` (creative inventory edits).
+    fn handle_creative_slot(&mut self, conn: u64, slot: i16, item: ItemStack) {
+        let creative = self.players.get(&conn).map(|p| p.gamemode == 1).unwrap_or(false);
+        if !creative || slot < 0 {
+            return;
+        }
+        let slot = slot as usize;
+        if (5..=45).contains(&slot) {
+            if let Some(p) = self.players.get_mut(&conn) {
+                p.inventory[slot] = item;
+            }
+        } else if (1..=4).contains(&slot) {
+            if let Some(menu) = self.menus.get_mut(&conn) {
+                if menu.kind == MenuKind::Inventory {
+                    menu.grid[slot - 1] = item;
+                }
+            }
+        }
+        if self.menus.contains_key(&conn) {
+            self.sync_menu(conn);
+        } else {
+            self.sync_inventory(conn);
+        }
+    }
+
+    /// Keeps block entities in sync with block changes: removes and drops a
+    /// chest/furnace when its block is replaced, and creates an empty one when
+    /// a chest or furnace is placed.
+    fn sync_block_entity(&mut self, x: i32, y: i32, z: i32, old_state: u32) {
+        let new_state = self.world.get_block(x, y, z);
+        let old_kind = data::block_name(old_state).and_then(BlockEntityKind::from_block_name);
+        let new_kind = data::block_name(new_state).and_then(BlockEntityKind::from_block_name);
+        if old_kind == new_kind {
+            return;
+        }
+        if old_kind.is_some() {
+            let viewers: Vec<u64> = self
+                .menus
+                .iter()
+                .filter(|(_, m)| m.pos == Some((x, y, z)))
+                .map(|(c, _)| *c)
+                .collect();
+            for conn in viewers {
+                self.close_menu(conn, true);
+            }
+            if let Some(be) = self.block_entities.remove(&(x, y, z)) {
+                for stack in be.slots {
+                    if stack.is_empty() {
+                        continue;
+                    }
+                    let vx = (rand::random::<f64>() - 0.5) * 0.2;
+                    let vz = (rand::random::<f64>() - 0.5) * 0.2;
+                    self.spawn_item(stack, x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5, vx, 0.2, vz);
+                }
+            }
+        }
+        if let Some(kind) = new_kind {
+            self.block_entities.insert((x, y, z), BlockEntity::new(kind));
+        }
+    }
+
+    /// Block entity list for a chunk packet (data without x/y/z).
+    fn chunk_block_entities(&self, cx: i32, cz: i32) -> Vec<(u8, i16, i32, Tag)> {
+        let mut out = Vec::new();
+        for ((x, y, z), be) in &self.block_entities {
+            if (x >> 4) == cx && (z >> 4) == cz {
+                let packed = (((x & 15) << 4) | (z & 15)) as u8;
+                out.push((packed, *y as i16, be.kind.type_id(), Tag::Compound(be.to_tag(None))));
+            }
+        }
+        out.sort_by_key(|(xz, y, _, _)| (*y, *xz));
+        out
+    }
+
+    /// Block entity tags grouped by chunk for world saving.
+    fn block_entity_tags_by_chunk(&self) -> HashMap<(i32, i32), Vec<Tag>> {
+        let mut map: HashMap<(i32, i32), Vec<Tag>> = HashMap::new();
+        for (&(x, y, z), be) in &self.block_entities {
+            let key = (x >> 4, z >> 4);
+            map.entry(key).or_default().push(Tag::Compound(be.to_tag(Some((x, y, z)))));
+        }
+        map
+    }
+
+    /// Restores saved block entities of a chunk the first time the chunk is
+    /// sent to a player.
+    fn load_chunk_block_entities(&mut self, cx: i32, cz: i32) {
+        if !self.block_entity_chunks_loaded.insert((cx, cz)) {
+            return;
+        }
+        let list = self.world.take_chunk_block_entities(cx, cz);
+        for c in list {
+            let Some(be) = BlockEntity::from_tag(&c) else { continue };
+            let (Some(x), Some(y), Some(z)) = (c.get_i32("x"), c.get_i32("y"), c.get_i32("z")) else { continue };
+            if (x >> 4) != cx || (z >> 4) != cz || !(MIN_Y..=MAX_Y).contains(&y) {
+                continue;
+            }
+            let state = self.world.get_block(x, y, z);
+            if data::block_name(state).and_then(BlockEntityKind::from_block_name) != Some(be.kind) {
+                continue;
+            }
+            self.block_entities.insert((x, y, z), be);
+        }
+    }
+
+    /// Advances every loaded furnace and updates block state (lit) plus the
+    /// screens of players that have the furnace open.
+    fn tick_furnaces(&mut self) {
+        let keys: Vec<(i32, i32, i32)> = self
+            .block_entities
+            .iter()
+            .filter(|(_, be)| be.kind == BlockEntityKind::Furnace)
+            .map(|(k, _)| *k)
+            .collect();
+        for key in keys {
+            let Some(before) = self.block_entities.get(&key).cloned() else { continue };
+            let Some(be) = self.block_entities.get_mut(&key) else { continue };
+            be.tick_furnace();
+            let after = be.clone();
+            let slots_changed = before.slots != after.slots;
+            if (before.burn_time > 0) != (after.burn_time > 0) {
+                self.set_furnace_lit(key.0, key.1, key.2, after.burn_time > 0);
+            }
+            let props = after.props();
+            let viewers: Vec<u64> = self.menus.iter().filter(|(_, m)| m.pos == Some(key)).map(|(c, _)| *c).collect();
+            for conn in viewers {
+                if slots_changed {
+                    self.sync_menu(conn);
+                }
+                let old = self.menus.get(&conn).map(|m| m.props).unwrap_or([0; 4]);
+                for (i, value) in props.iter().enumerate() {
+                    if old[i] != *value {
+                        self.queue_packet(conn, &Clientbound::ContainerSetProperty { window_id: 1, property: i as i16, value: *value });
+                    }
+                }
+                if let Some(menu) = self.menus.get_mut(&conn) {
+                    menu.props = props;
+                }
+            }
+        }
+    }
+
+    /// Switches the furnace block between its lit and unlit state.
+    fn set_furnace_lit(&mut self, x: i32, y: i32, z: i32, lit: bool) {
+        let state = self.world.get_block(x, y, z);
+        let Some((name, props)) = data::block_state_info(state) else { return };
+        if name != "minecraft:furnace" {
+            return;
+        }
+        let mut facing = "north";
+        for pair in props.split(',') {
+            if let Some(value) = pair.strip_prefix("facing=") {
+                facing = value;
+            }
+        }
+        let lit_text = if lit { "true" } else { "false" };
+        let Some(new_state) = data::block_state("minecraft:furnace", &[("facing", facing), ("lit", lit_text)]) else { return };
+        if new_state == state {
+            return;
+        }
+        if self.world.set_block(x, y, z, new_state) {
+            self.metrics.block_changes += 1;
+            self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: new_state as i32 });
+            self.mark_light_dirty(x, z);
         }
     }
 
@@ -1695,6 +2201,16 @@ impl Core {
             return;
         }
         let mut drops = Vec::new();
+        if let Some(menu) = self.menus.remove(&conn) {
+            if menu.kind != MenuKind::Inventory {
+                self.queue_packet(conn, &Clientbound::ContainerClose { window_id: menu.window_id });
+            }
+            for stack in menu.grid.into_iter().chain(std::iter::once(menu.carried)) {
+                if !stack.is_empty() {
+                    drops.push(stack);
+                }
+            }
+        }
         let keep_inventory = self.rule("keepInventory");
         if let Some(p) = self.players.get_mut(&conn) {
             p.health = 0.0;
@@ -1820,26 +2336,7 @@ impl Core {
     /// Maximum stack size for an item (simplified: 64 for blocks and
     /// materials, 16 for throwables, 1 for tools, armour and containers).
     fn max_stack_size(item_id: i32) -> i32 {
-        let Some(name) = data::item_name(item_id) else { return 64 };
-        let short = name.strip_prefix("minecraft:").unwrap_or(name);
-        const SINGLE: &[&str] = &[
-            "sword", "pickaxe", "shovel", "hoe", "helmet", "chestplate", "leggings", "boots", "shears", "flint_and_steel",
-            "bow", "crossbow", "trident", "shield", "bucket", "boat", "minecart", "fishing_rod", "elytra", "totem_of_undying",
-            "bed", "door", "sign", "saddle", "horse_armor", "wolf_armor", "potion", "suspicious_stew", "mushroom_stew", "beetroot_soup",
-            "rabbit_stew", "lava_bucket", "water_bucket", "milk_bucket", "powder_snow_bucket", "axolotl_bucket", "tadpole_bucket", "pufferfish_bucket", "salmon_bucket", "cod_bucket", "tropical_fish_bucket", "cake",
-        ];
-        if name.contains("helmet") || name.contains("chestplate") || name.contains("leggings") || name.contains("boots") {
-            return 1;
-        }
-        for key in SINGLE {
-            if short.contains(key) || short.ends_with(key) {
-                return 1;
-            }
-        }
-        if short.contains("egg") || short.contains("snowball") || short.contains("ender_pearl") || short.contains("ender_eye") || short.contains("experience_bottle") || short.contains("honey_bottle") {
-            return 16;
-        }
-        64
+        containers::max_stack_size(item_id)
     }
 
     /// Adds items to a player's inventory (hotbar first, then main inventory).
@@ -2793,12 +3290,13 @@ impl Core {
             return;
         }
         let entity_tags = self.entity_tags_by_chunk();
-        let has_saved_entities = self.world.chunks.values().any(|c| c.had_entities);
-        if self.world.dirty_chunks() > 0 || !entity_tags.is_empty() || has_saved_entities {
-            // Persist modified chunks and chunks holding entities only;
+        let block_tags = self.block_entity_tags_by_chunk();
+        let has_saved = self.world.chunks.values().any(|c| c.had_entities || c.had_block_entities);
+        if self.world.dirty_chunks() > 0 || !entity_tags.is_empty() || !block_tags.is_empty() || has_saved {
+            // Persist modified chunks plus chunks holding entities only;
             // level.dat and player files stay under the autosave and shutdown
             // paths.
-            if let Err(e) = self.world.save_dirty_with_entities(&self.region_dir, &entity_tags) {
+            if let Err(e) = self.world.save_dirty_with_extra(&self.region_dir, &entity_tags, &block_tags) {
                 warn!("saving chunks before eviction failed: {}", e);
             }
         }
@@ -2818,6 +3316,15 @@ impl Core {
             // Live entities of evicted chunks were saved above; drop them from
             // memory so they are not simulated twice after the chunk reloads.
             let removed: HashSet<(i32, i32)> = removed_keys.iter().copied().collect();
+            let gone_blocks: Vec<(i32, i32, i32)> = self
+                .block_entities
+                .keys()
+                .filter(|(x, _, z)| removed.contains(&((*x) >> 4, (*z) >> 4)))
+                .copied()
+                .collect();
+            for key in gone_blocks {
+                self.block_entities.remove(&key);
+            }
             let gone_mobs: Vec<i32> = self
                 .mobs
                 .iter()
@@ -2842,6 +3349,7 @@ impl Core {
             }
             for key in removed_keys {
                 self.entity_chunks_loaded.remove(&key);
+                self.block_entity_chunks_loaded.remove(&key);
             }
             debug!("evicted {} chunks from memory", removed.len());
         }
@@ -3595,6 +4103,7 @@ impl Core {
         self.tick_keepalive();
         self.tick_items();
         self.tick_mobs();
+        self.tick_furnaces();
         if self.tick_count % 10 == 0 {
             self.refresh_mob_visibility();
         }
@@ -3802,7 +4311,8 @@ impl Core {
 
     fn save_world(&mut self) -> usize {
         let entity_tags = self.entity_tags_by_chunk();
-        let saved = match self.world.save_dirty_with_entities(&self.region_dir, &entity_tags) {
+        let block_tags = self.block_entity_tags_by_chunk();
+        let saved = match self.world.save_dirty_with_extra(&self.region_dir, &entity_tags, &block_tags) {
             Ok(n) => n,
             Err(e) => {
                 warn!("saving chunks failed: {}", e);
