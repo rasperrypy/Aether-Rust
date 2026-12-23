@@ -8,6 +8,7 @@
 
 pub mod aquifer;
 pub mod biome;
+pub mod chunk;
 pub mod data;
 pub mod density;
 pub mod rng;
