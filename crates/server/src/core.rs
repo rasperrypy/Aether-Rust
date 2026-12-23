@@ -187,6 +187,9 @@ pub struct Core {
     pending_repeaters: HashMap<(i32, i32, i32), u64>,
     /// Tick at which each primed TNT explodes.
     primed_tnt: HashMap<(i32, i32, i32), u64>,
+    /// Pressure plates that may need to release (powered plates and plates
+    /// standing under an entity).
+    active_pressure_plates: HashSet<(i32, i32, i32)>,
 }
 
 impl Core {
@@ -268,6 +271,7 @@ impl Core {
             pending_button_off: HashMap::new(),
             pending_repeaters: HashMap::new(),
             primed_tnt: HashMap::new(),
+            active_pressure_plates: HashSet::new(),
         }
     }
 
@@ -1534,7 +1538,7 @@ impl Core {
         if entities.is_empty() {
             return;
         }
-        let mut candidates: HashSet<(i32, i32, i32)> = HashSet::new();
+        let mut candidates: HashSet<(i32, i32, i32)> = self.active_pressure_plates.clone();
         for &(ex, ey, ez) in &entities {
             let bx = ex.floor() as i32;
             let bz = ez.floor() as i32;
@@ -1543,6 +1547,7 @@ impl Core {
             candidates.insert((bx, by, bz));
         }
         let mut updates: Vec<(i32, i32, i32, u32)> = Vec::new();
+        let mut active: HashSet<(i32, i32, i32)> = HashSet::new();
         for (x, y, z) in candidates {
             let state = self.world.get_block(x, y, z);
             let Some(name) = data::block_name(state) else { continue };
@@ -1556,12 +1561,16 @@ impl Core {
                     && ey <= y as f64 + 1.05
             });
             let powered = prop_value(state, "powered") == Some("true");
+            if on_plate || powered {
+                active.insert((x, y, z));
+            }
             if on_plate != powered {
                 if let Some(new_state) = state_with_props(state, &[("powered", if on_plate { "true" } else { "false" })]) {
                     updates.push((x, y, z, new_state));
                 }
             }
         }
+        self.active_pressure_plates = active;
         for (x, y, z, state) in updates {
             self.set_block_notify(x, y, z, state);
         }
