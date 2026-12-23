@@ -152,6 +152,14 @@ fn is_clear_block(name: &str) -> bool {
 /// Light emitted by a block state (0 when it does not glow).
 pub fn emission(state: u32) -> u8 {
     let Some(name) = data::block_name(state) else { return 0 };
+    if name == "minecraft:redstone_torch" || name == "minecraft:redstone_wall_torch" {
+        let lit = data::block_state_info(state).map(|(_, props)| props.contains("lit=true")).unwrap_or(true);
+        return if lit { 7 } else { 0 };
+    }
+    if name == "minecraft:redstone_lamp" {
+        let lit = data::block_state_info(state).map(|(_, props)| props.contains("lit=true")).unwrap_or(false);
+        return if lit { 15 } else { 0 };
+    }
     match name {
         "minecraft:torch" | "minecraft:wall_torch" => 14,
         "minecraft:glowstone"
@@ -171,7 +179,7 @@ pub fn emission(state: u32) -> u8 {
         | "minecraft:light" => 15,
         "minecraft:soul_lantern" | "minecraft:soul_campfire" | "minecraft:crying_obsidian" => 10,
         "minecraft:soul_torch" | "minecraft:soul_wall_torch" => 10,
-        "minecraft:redstone_torch" | "minecraft:redstone_wall_torch" | "minecraft:glow_lichen" => 7,
+        "minecraft:glow_lichen" => 7,
         "minecraft:sea_pickle" | "minecraft:sculk_catalyst" => 6,
         "minecraft:amethyst_cluster" => 5,
         "minecraft:magma_block" => 3,

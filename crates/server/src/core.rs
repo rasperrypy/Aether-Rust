@@ -1235,7 +1235,7 @@ impl Core {
     fn block_reactive(&self, x: i32, y: i32, z: i32) -> bool {
         let state = self.world.get_block(x, y, z);
         let Some(name) = data::block_name(state) else { return false };
-        is_gravity_block(name) || name == "minecraft:water" || is_support_plant(name)
+        is_gravity_block(name) || name == "minecraft:water" || name == "minecraft:lava" || is_support_plant(name)
     }
 
     /// Schedules delayed checks for a changed block and its six neighbours.
@@ -1244,6 +1244,7 @@ impl Core {
         for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
             self.schedule_check(x + dx, y + dy, z + dz, 2);
         }
+        self.redstone_update_around(x, y, z);
     }
 
     /// Changes a block, broadcasts it and schedules neighbour checks.
@@ -1276,6 +1277,8 @@ impl Core {
                 self.tick_gravity(x, y, z, state);
             } else if name == "minecraft:water" {
                 self.tick_water(x, y, z, state);
+            } else if name == "minecraft:lava" {
+                self.tick_lava(x, y, z, state);
             } else if is_support_plant(name) {
                 let below = self.world.get_block(x, y - 1, z);
                 if !is_plant_support(below) {
@@ -1360,15 +1363,83 @@ impl Core {
         )
     }
 
-    /// Simplified water flow: sources spread horizontally up to 7 blocks and
-    /// falling water (level 8) drops straight down until it lands. Water never
-    /// dries up when its source is removed, and lava does not flow.
+    /// Expected level of a flowing water block from its neighbours: falling
+    /// water (8) under water, otherwise the lowest neighbouring level + 1. A
+    /// block that is not fed by a lower neighbour decays (level + 1) until it
+    /// dries up; no neighbour or a level of 7 means it disappears.
+    fn water_expected_level(&self, x: i32, y: i32, z: i32, current: u8) -> Option<u8> {
+        if Self::water_level(self.world.get_block(x, y + 1, z)).is_some() {
+            return Some(8);
+        }
+        let mut best: Option<u8> = None;
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            if let Some(level) = Self::water_level(self.world.get_block(x + dx, y, z + dz)) {
+                if level < 8 && best.map(|b| level < b).unwrap_or(true) {
+                    best = Some(level);
+                }
+            }
+        }
+        match best {
+            None => None,
+            Some(0) => Some(1),
+            Some(best) if best >= 7 => None,
+            Some(best) => {
+                let target = best + 1;
+                if current < target {
+                    if current + 1 > 7 {
+                        None
+                    } else {
+                        Some(current + 1)
+                    }
+                } else {
+                    Some(target)
+                }
+            }
+        }
+    }
+
+    /// Simplified water flow: sources stay, flowing water spreads up to 7
+    /// blocks and falling water (level 8) drops straight down. Flowing water
+    /// dries up when it is no longer fed, renews a source when two horizontal
+    /// sources sit on solid ground or a source (infinite water), and hardens
+    /// lava into obsidian (source) or cobblestone (flowing).
     fn tick_water(&mut self, x: i32, y: i32, z: i32, state: u32) {
         let Some(level) = Self::water_level(state) else { return };
+        if level != 0 {
+            let mut sources = 0;
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                if Self::water_level(self.world.get_block(x + dx, y, z + dz)) == Some(0) {
+                    sources += 1;
+                }
+            }
+            let below_state = if y > MIN_Y { self.world.get_block(x, y - 1, z) } else { self.world.ids.air };
+            let supported = Self::water_level(below_state) == Some(0)
+                || (Self::water_level(below_state).is_none() && !Self::water_replaceable(below_state));
+            if (1..=7).contains(&level) && sources >= 2 && supported {
+                self.place_water(x, y, z, 0);
+                return;
+            }
+            match self.water_expected_level(x, y, z, level) {
+                None => {
+                    self.remove_fluid(x, y, z);
+                    return;
+                }
+                Some(want) if want != level => {
+                    self.place_water(x, y, z, want);
+                    return;
+                }
+                _ => {}
+            }
+        }
         let falling = level >= 8;
         if y > MIN_Y {
             let below = self.world.get_block(x, y - 1, z);
-            if Self::water_replaceable(below) {
+            if let Some(lava_level) = Self::lava_level(below) {
+                self.harden_lava(x, y - 1, z, lava_level);
+                if falling {
+                    return;
+                }
+            } else if Self::water_replaceable(below) {
                 self.place_water(x, y - 1, z, 8);
                 if falling {
                     return;
@@ -1392,6 +1463,10 @@ impl Core {
         for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
             let (nx, nz) = (x + dx, z + dz);
             let neighbor = self.world.get_block(nx, y, nz);
+            if let Some(lava_level) = Self::lava_level(neighbor) {
+                self.harden_lava(nx, y, nz, lava_level);
+                continue;
+            }
             if Self::water_replaceable(neighbor) {
                 self.place_water(nx, y, nz, spread);
             } else if let Some(existing) = Self::water_level(neighbor) {
@@ -1412,6 +1487,167 @@ impl Core {
             self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: state as i32 });
             self.mark_light_dirty(x, z);
             self.schedule_check(x, y, z, 5);
+        }
+    }
+
+    fn lava_level(state: u32) -> Option<u8> {
+        let (name, props) = data::block_state_info(state)?;
+        if name != "minecraft:lava" {
+            return None;
+        }
+        props.split(',').find_map(|pair| pair.strip_prefix("level=").and_then(|value| value.parse::<u8>().ok()))
+    }
+
+    fn lava_state(level: u8) -> u32 {
+        let text = level.to_string();
+        data::block_state("minecraft:lava", &[("level", text.as_str())])
+            .or_else(|| data::block_default("minecraft:lava"))
+            .unwrap_or(0)
+    }
+
+    /// Expected lava level: like water, but lava only spreads three blocks in
+    /// the overworld (levels 1..3).
+    fn lava_expected_level(&self, x: i32, y: i32, z: i32, current: u8) -> Option<u8> {
+        if Self::lava_level(self.world.get_block(x, y + 1, z)).is_some() {
+            return Some(8);
+        }
+        let mut best: Option<u8> = None;
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            if let Some(level) = Self::lava_level(self.world.get_block(x + dx, y, z + dz)) {
+                if level < 8 && best.map(|b| level < b).unwrap_or(true) {
+                    best = Some(level);
+                }
+            }
+        }
+        match best {
+            None => None,
+            Some(0) => Some(1),
+            Some(best) if best >= 3 => None,
+            Some(best) => {
+                let target = best + 1;
+                if current < target {
+                    if current + 1 > 3 {
+                        None
+                    } else {
+                        Some(current + 1)
+                    }
+                } else {
+                    Some(target)
+                }
+            }
+        }
+    }
+
+    /// Simplified lava flow: spreads three blocks horizontally, falls straight
+    /// down (level 8), and turns into stone (source water) or cobblestone
+    /// (flowing water) when it meets water. Lava does not ignite blocks or
+    /// damage entities in Aether.
+    fn tick_lava(&mut self, x: i32, y: i32, z: i32, state: u32) {
+        let Some(level) = Self::lava_level(state) else { return };
+        if level != 0 {
+            match self.lava_expected_level(x, y, z, level) {
+                None => {
+                    self.remove_fluid(x, y, z);
+                    return;
+                }
+                Some(want) if want != level => {
+                    self.place_lava(x, y, z, want);
+                    return;
+                }
+                _ => {}
+            }
+        }
+        let falling = level >= 8;
+        if y > MIN_Y {
+            let below = self.world.get_block(x, y - 1, z);
+            if let Some(water_level) = Self::water_level(below) {
+                self.stone_from_lava(x, y - 1, z, water_level);
+                if falling {
+                    return;
+                }
+            } else if Self::water_replaceable(below) {
+                self.place_lava(x, y - 1, z, 8);
+                if falling {
+                    return;
+                }
+            } else if let Some(below_level) = Self::lava_level(below) {
+                if falling {
+                    if below_level != 0 && below_level < 8 {
+                        self.place_lava(x, y - 1, z, 8);
+                    }
+                    return;
+                }
+                if below_level != 0 && below_level < 8 {
+                    self.place_lava(x, y - 1, z, 8);
+                }
+            }
+        }
+        let spread = if level == 0 || falling { 1 } else { level + 1 };
+        if spread > 3 {
+            return;
+        }
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let (nx, nz) = (x + dx, z + dz);
+            let neighbor = self.world.get_block(nx, y, nz);
+            if let Some(water_level) = Self::water_level(neighbor) {
+                self.stone_from_lava(nx, y, nz, water_level);
+                continue;
+            }
+            if Self::water_replaceable(neighbor) {
+                self.place_lava(nx, y, nz, spread);
+            } else if let Some(existing) = Self::lava_level(neighbor) {
+                if existing != 0 && existing > spread && existing < 8 {
+                    self.place_lava(nx, y, nz, spread);
+                }
+            }
+        }
+    }
+
+    fn place_lava(&mut self, x: i32, y: i32, z: i32, level: u8) {
+        let state = Self::lava_state(level);
+        if self.world.get_block(x, y, z) == state {
+            return;
+        }
+        if self.world.set_block(x, y, z, state) {
+            self.metrics.block_changes += 1;
+            self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: state as i32 });
+            self.mark_light_dirty(x, z);
+            self.schedule_check(x, y, z, 20);
+        }
+    }
+
+    /// Replaces a block, broadcasts it and notifies neighbours and redstone.
+    fn replace_world_block(&mut self, x: i32, y: i32, z: i32, state: u32) {
+        let old = self.world.get_block(x, y, z);
+        if old == state || !self.world.set_block(x, y, z, state) {
+            return;
+        }
+        self.metrics.block_changes += 1;
+        self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: state as i32 });
+        self.mark_light_dirty(x, z);
+        self.on_block_changed(x, y, z);
+    }
+
+    fn remove_fluid(&mut self, x: i32, y: i32, z: i32) {
+        let air = self.world.ids.air;
+        self.replace_world_block(x, y, z, air);
+    }
+
+    /// Water meets lava: a lava source becomes obsidian, flowing lava becomes
+    /// cobblestone.
+    fn harden_lava(&mut self, x: i32, y: i32, z: i32, lava_level: u8) {
+        let name = if lava_level == 0 { "minecraft:obsidian" } else { "minecraft:cobblestone" };
+        if let Some(state) = data::block_default(name) {
+            self.replace_world_block(x, y, z, state);
+        }
+    }
+
+    /// Lava meets water: source water becomes stone, flowing water becomes
+    /// cobblestone.
+    fn stone_from_lava(&mut self, x: i32, y: i32, z: i32, water_level: u8) {
+        let name = if water_level == 0 { "minecraft:stone" } else { "minecraft:cobblestone" };
+        if let Some(state) = data::block_default(name) {
+            self.replace_world_block(x, y, z, state);
         }
     }
 
@@ -1526,6 +1762,26 @@ impl Core {
             + (bz as f64 + 0.5 - pz).powi(2);
         if reach <= 36.0 && (MIN_Y..=MAX_Y).contains(&by) {
             let state = self.world.get_block(bx, by, bz);
+            if data::block_name(state) == Some("minecraft:lever") {
+                // Toggling a lever flips its powered property and updates redstone.
+                if let Some((_, props)) = data::block_state_info(state) {
+                    let powered = props.contains("powered=true");
+                    let new_props: Vec<String> = props
+                        .split(',')
+                        .map(|pair| {
+                            if pair.starts_with("powered=") {
+                                format!("powered={}", if powered { "false" } else { "true" })
+                            } else {
+                                pair.to_string()
+                            }
+                        })
+                        .collect();
+                    if let Some(new_state) = data::block_state_with_prop_text("minecraft:lever", &new_props.join(",")) {
+                        self.set_block_notify(bx, by, bz, new_state);
+                    }
+                }
+                return;
+            }
             let menu_kind = match data::block_name(state) {
                 Some("minecraft:chest") => Some(MenuKind::Chest),
                 Some("minecraft:furnace") => Some(MenuKind::Furnace),
@@ -2029,6 +2285,215 @@ impl Core {
             self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: new_state as i32 });
             self.mark_light_dirty(x, z);
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // Redstone (simplified: wire power, levers, redstone torches, blocks and lamps)
+    // -----------------------------------------------------------------------
+
+    /// Power supplied directly by a non-wire redstone source block.
+    fn redstone_source_power(state: u32) -> u8 {
+        match data::block_name(state) {
+            Some("minecraft:redstone_block") => 15,
+            Some("minecraft:redstone_torch") | Some("minecraft:redstone_wall_torch") => {
+                if data::block_state_info(state).map(|(_, p)| p.contains("lit=true")).unwrap_or(true) {
+                    15
+                } else {
+                    0
+                }
+            }
+            Some("minecraft:lever") => {
+                if data::block_state_info(state).map(|(_, p)| p.contains("powered=true")).unwrap_or(false) {
+                    15
+                } else {
+                    0
+                }
+            }
+            _ => 0,
+        }
+    }
+
+    /// Current `power` property of a redstone wire block (0 when not wire).
+    fn wire_power_at(&self, x: i32, y: i32, z: i32) -> u8 {
+        let state = self.world.get_block(x, y, z);
+        let (Some(name), Some((_, props))) = (data::block_name(state), data::block_state_info(state)) else { return 0 };
+        if name != "minecraft:redstone_wire" {
+            return 0;
+        }
+        props
+            .split(',')
+            .find_map(|pair| pair.strip_prefix("power=").and_then(|value| value.parse::<u8>().ok()))
+            .unwrap_or(0)
+    }
+
+    /// Redstone wire state with connections toward adjacent wires/components
+    /// and the given power level.
+    fn wire_state(&self, x: i32, y: i32, z: i32, power: u8) -> u32 {
+        let links = |dx: i32, dz: i32| -> &'static str {
+            let state = self.world.get_block(x + dx, y, z + dz);
+            let Some(name) = data::block_name(state) else { return "none" };
+            if name == "minecraft:redstone_wire" || Self::redstone_source_power(state) > 0 {
+                return "side";
+            }
+            match name {
+                "minecraft:redstone_lamp"
+                | "minecraft:lever"
+                | "minecraft:repeater"
+                | "minecraft:comparator"
+                | "minecraft:observer"
+                | "minecraft:piston"
+                | "minecraft:sticky_piston"
+                | "minecraft:note_block"
+                | "minecraft:tripwire_hook"
+                | "minecraft:target"
+                | "minecraft:daylight_detector"
+                | "minecraft:dispenser"
+                | "minecraft:dropper"
+                | "minecraft:hopper"
+                | "minecraft:powered_rail"
+                | "minecraft:detector_rail"
+                | "minecraft:activator_rail"
+                | "minecraft:sculk_sensor"
+                | "minecraft:calibrated_sculk_sensor"
+                | "minecraft:crafter"
+                | "minecraft:copper_bulb"
+                | "minecraft:waxed_copper_bulb" => "side",
+                _ => "none",
+            }
+        };
+        let power_text = power.to_string();
+        data::block_state(
+            "minecraft:redstone_wire",
+            &[
+                ("north", links(0, -1)),
+                ("south", links(0, 1)),
+                ("west", links(-1, 0)),
+                ("east", links(1, 0)),
+                ("power", power_text.as_str()),
+            ],
+        )
+        .unwrap_or_else(|| self.world.get_block(x, y, z))
+    }
+
+    /// Recomputes redstone wire power (connected component BFS) and redstone
+    /// lamps around a block change.
+    fn redstone_update_around(&mut self, x: i32, y: i32, z: i32) {
+        let neighbors = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
+        // Connected wire component(s) touching the changed position.
+        let mut component: HashSet<(i32, i32, i32)> = HashSet::new();
+        let mut stack: Vec<(i32, i32, i32)> = Vec::new();
+        let mut consider = |sx: i32, sy: i32, sz: i32, stack: &mut Vec<(i32, i32, i32)>, component: &HashSet<(i32, i32, i32)>| {
+            let p = (sx, sy, sz);
+            if !component.contains(&p)
+                && data::block_name(self.world.get_block(sx, sy, sz)) == Some("minecraft:redstone_wire")
+            {
+                stack.push(p);
+            }
+        };
+        consider(x, y, z, &mut stack, &component);
+        for (dx, dy, dz) in neighbors {
+            consider(x + dx, y + dy, z + dz, &mut stack, &component);
+        }
+        while let Some(p) = stack.pop() {
+            if !component.insert(p) {
+                continue;
+            }
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (nx, ny, nz) = (p.0 + dx, p.1, p.2 + dz);
+                if !component.contains(&(nx, ny, nz))
+                    && data::block_name(self.world.get_block(nx, ny, nz)) == Some("minecraft:redstone_wire")
+                {
+                    stack.push((nx, ny, nz));
+                }
+            }
+        }
+        // Lamps next to the changed block or next to any wire of the component.
+        let mut lamps: HashSet<(i32, i32, i32)> = HashSet::new();
+        let mut lamp_candidates = vec![(x, y, z)];
+        for (dx, dy, dz) in neighbors {
+            lamp_candidates.push((x + dx, y + dy, z + dz));
+        }
+        for &p in &component {
+            for (dx, dy, dz) in neighbors {
+                lamp_candidates.push((p.0 + dx, p.1 + dy, p.2 + dz));
+            }
+        }
+        for p in lamp_candidates {
+            if data::block_name(self.world.get_block(p.0, p.1, p.2)) == Some("minecraft:redstone_lamp") {
+                lamps.insert(p);
+            }
+        }
+        if !component.is_empty() {
+            // Multi-source widest-path search: wire next to a power source gets
+            // 15, every further wire loses one level down to 0.
+            let mut power: HashMap<(i32, i32, i32), u8> = HashMap::new();
+            let mut queue: BinaryHeap<(u8, i32, i32, i32)> = BinaryHeap::new();
+            for &p in &component {
+                let mut source = 0u8;
+                for (dx, dy, dz) in neighbors {
+                    source = source.max(Self::redstone_source_power(self.world.get_block(p.0 + dx, p.1 + dy, p.2 + dz)));
+                }
+                if source > 0 {
+                    queue.push((source, p.0, p.1, p.2));
+                }
+            }
+            while let Some((level, px, py, pz)) = queue.pop() {
+                let p = (px, py, pz);
+                if power.get(&p).map(|d| *d >= level).unwrap_or(false) {
+                    continue;
+                }
+                power.insert(p, level);
+                if level <= 1 {
+                    continue;
+                }
+                for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let n = (px + dx, py, pz + dz);
+                    if component.contains(&n) && power.get(&n).map(|d| *d < level - 1).unwrap_or(true) {
+                        queue.push((level - 1, n.0, n.1, n.2));
+                    }
+                }
+            }
+            for &p in &component {
+                let level = power.get(&p).copied().unwrap_or(0);
+                let old_state = self.world.get_block(p.0, p.1, p.2);
+                let new_state = self.wire_state(p.0, p.1, p.2, level);
+                if new_state != old_state && self.world.set_block(p.0, p.1, p.2, new_state) {
+                    self.metrics.block_changes += 1;
+                    self.broadcast_packet(&Clientbound::BlockUpdate { x: p.0, y: p.1, z: p.2, state: new_state as i32 });
+                }
+            }
+        }
+        for p in lamps {
+            let desired = self.redstone_lamp_powered(p.0, p.1, p.2);
+            let old_state = self.world.get_block(p.0, p.1, p.2);
+            let Some((name, props)) = data::block_state_info(old_state) else { continue };
+            if name != "minecraft:redstone_lamp" || props.contains("lit=true") == desired {
+                continue;
+            }
+            let lit = if desired { "true" } else { "false" };
+            if let Some(new_state) = data::block_state("minecraft:redstone_lamp", &[("lit", lit)]) {
+                if self.world.set_block(p.0, p.1, p.2, new_state) {
+                    self.metrics.block_changes += 1;
+                    self.broadcast_packet(&Clientbound::BlockUpdate { x: p.0, y: p.1, z: p.2, state: new_state as i32 });
+                    self.mark_light_dirty(p.0, p.2);
+                }
+            }
+        }
+    }
+
+    /// A redstone lamp lights when a neighbouring block is a power source or a
+    /// wire with power > 0.
+    fn redstone_lamp_powered(&self, x: i32, y: i32, z: i32) -> bool {
+        for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+            let (nx, ny, nz) = (x + dx, y + dy, z + dz);
+            if Self::redstone_source_power(self.world.get_block(nx, ny, nz)) > 0 {
+                return true;
+            }
+            if self.wire_power_at(nx, ny, nz) > 0 {
+                return true;
+            }
+        }
+        false
     }
 
     // -----------------------------------------------------------------------
@@ -4541,6 +5006,13 @@ fn block_drop(state: u32) -> Option<ItemStack> {
 /// state. Properties that depend on neighbours (stair shape, double slabs,
 /// waterlogged state) are not computed.
 fn placed_state_for(item_name: &str, face: i32, yaw: f32) -> Option<u32> {
+    // Redstone dust is an item without a same-named block: it places wire.
+    if item_name == "minecraft:redstone" {
+        return data::block_state(
+            "minecraft:redstone_wire",
+            &[("north", "none"), ("south", "none"), ("east", "none"), ("west", "none"), ("power", "0")],
+        );
+    }
     let default = data::block_default(item_name)?;
     let short = item_name.strip_prefix("minecraft:").unwrap_or(item_name);
     if short.ends_with("_log") || short.ends_with("_wood") || short.ends_with("_stem") || short.ends_with("_hyphae") {
