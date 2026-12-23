@@ -585,11 +585,20 @@ fn select_biome(c: &Climate, height: i32, rugged: f64) -> Biome {
 }
 
 pub fn column_info(seed: i64, wx: i32, wz: i32) -> ColumnInfo {
-    let c = climate(seed, wx, wz);
-    let rugged = (0.5 - 0.5 * c.erosion).clamp(0.0, 1.0);
-    let height = terrain_height_from(&c, seed, wx, wz, rugged);
-    let biome = select_biome(&c, height, rugged);
-    ColumnInfo { height, biome, temperature: c.temperature, ruggedness: rugged }
+    let wg = vanilla::worldgen_for_seed(seed);
+    let height = vanilla::chunk::base_column_top(&wg, wx, wz);
+    let qx = wx.div_euclid(4);
+    let qy = height.max(MIN_Y).div_euclid(4).clamp(-16, 79);
+    let qz = wz.div_euclid(4);
+    let target = wg.climate_target_scalar(qx, qy, qz);
+    let name = vanilla::biome::find_biome(&target);
+    let biome = Biome::from_name(name).unwrap_or(Biome::Plains);
+    ColumnInfo {
+        height,
+        biome,
+        temperature: target.temperature as f64 / 10000.0,
+        ruggedness: (0.5 - target.erosion as f64 / 20000.0).clamp(0.0, 1.0),
+    }
 }
 
 /// Height of the top terrain block at `(x, z)` for the default generator.
@@ -605,7 +614,71 @@ pub fn biome_name_at(seed: i64, x: i32, z: i32) -> &'static str {
 /// True for temperate grassy biomes preferred for the world spawn point.
 pub fn is_spawn_biome(biome: Biome) -> bool {
     use Biome::*;
-    matches!(biome, Plains | SunflowerPlains | Forest | FlowerForest | BirchForest | Taiga | Meadow | Savanna | Jungle | SparseJungle | CherryGrove)
+    matches!(
+        biome,
+        Plains
+            | SunflowerPlains
+            | Forest
+            | FlowerForest
+            | BirchForest
+            | DarkForest
+            | Taiga
+            | Meadow
+            | Savanna
+            | SavannaPlateau
+            | Jungle
+            | SparseJungle
+            | CherryGrove
+            | DappledForest
+            | OldGrowthBirchForest
+            | OldGrowthPineTaiga
+            | OldGrowthSpruceTaiga
+            | WindsweptSavanna
+    )
+}
+
+/// Finds a grassy, dry spawn column near the origin using vanilla climate.
+pub fn find_spawn_column(seed: i64, ids: &KnownIds) -> (i32, i32, i32) {
+    let wg = vanilla::worldgen_for_seed(seed);
+    let step = 64i32;
+    for ring in 0..=32i32 {
+        let mut ring_candidates: Vec<(i64, i32, i32)> = Vec::new();
+        for gz in -ring..=ring {
+            for gx in -ring..=ring {
+                if ring > 0 && gx.abs() != ring && gz.abs() != ring {
+                    continue;
+                }
+                let dx = gx * step;
+                let dz = gz * step;
+                let name = wg.biome_at_quart_scalar(dx.div_euclid(4), 16, dz.div_euclid(4));
+                let Some(biome) = Biome::from_name(name) else { continue };
+                if !is_spawn_biome(biome) {
+                    continue;
+                }
+                ring_candidates.push((dx as i64 * dx as i64 + dz as i64 * dz as i64, dx, dz));
+            }
+        }
+        ring_candidates.sort_by_key(|c| c.0);
+        for (_, dx, dz) in ring_candidates.into_iter().take(24) {
+            let col = column_info(seed, dx, dz);
+            if col.height <= SEA_LEVEL || !is_spawn_biome(col.biome) {
+                continue;
+            }
+            if surface_for(col.biome, col.temperature, seed, dx, dz) != Surface::Grass {
+                continue;
+            }
+            let chunk = Chunk::new_terrain(dx.div_euclid(16), dz.div_euclid(16), ids, seed);
+            let top = col.height;
+            if chunk.get(dx, top, dz) == Some(ids.grass_block)
+                && chunk.get(dx, top + 1, dz) == Some(ids.air)
+                && chunk.get(dx, top + 2, dz) == Some(ids.air)
+            {
+                return (dx, top + 1, dz);
+            }
+        }
+    }
+    let col = column_info(seed, 0, 0);
+    (0, (col.height + 2).clamp(65, MAX_Y - 2), 0)
 }
 
 /// Y where a falling block dropped from the sky lands on this column:
