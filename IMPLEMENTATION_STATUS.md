@@ -40,7 +40,8 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | Block entities, containers and crafting (chest 27 slots, furnace with lit state/progress, inventory 2×2 and table 3×3 crafting, vanilla click modes 0–4, full-window resync, block entity NBT in chunk data and packets) | Implemented, simplified, tested | Integration test `containers_crafting_chest_furnace_and_persistence` (2×2 log→planks, chest store, furnace smelt raw iron→iron ingot with lit state and properties, restart persistence, chest break drops); unit tests in `recipes.rs` and `containers.rs` |
 | Official 26.3 crafting/smelting recipes (shaped, shapeless, furnace) and item tags | Implemented, tested | TSV extracted from the official server jar; unit tests in `recipes.rs`; integration crafting/smelting |
 | Recipe book auto-fill, drag modes, double chests, special recipes, blasting/smoking/stonecutting/smithing, item components, other block entities | **Not implemented** | See `KNOWN_LIMITATIONS.md` |
-| Redstone beyond wire/lever/torch/block/lamp (repeaters, comparators, pistons, doors, buttons, pressure plates, TNT, hoppers, dispensers) | **Not implemented** | See `KNOWN_LIMITATIONS.md` |
+| Redstone devices: repeaters (delay 1–4, directional output), buttons (press/release), pressure plates (players and mobs), doors (two-block placement, use toggle, redstone), trapdoors, fence gates, TNT (fuse, radius-4 explosion, chain priming) | Implemented, simplified, tested | Integration test `mechanical_blocks_redstone_devices_and_tnt`: repeater delay and directional wire/lamp, side wire unpowered, button press/lamp/release, pressure plate with player movement, door placement from item, toggle, redstone open/close, trapdoor toggle/redstone, TNT redstone ignition and chain explosion |
+| Comparators, observers, pistons, hoppers, dispensers, droppers, note blocks, rails, target blocks, daylight detectors, sculk sensors, copper bulbs | **Not implemented** | See `KNOWN_LIMITATIONS.md` |
 | Structures, ravines, full aquifers, nether, end, vanilla noise-router parity and seed compatibility | **Not implemented** | Overworld only; generator is Aether's own noise implementation (see `KNOWN_LIMITATIONS.md`) |
 
 ## Entities and gameplay
@@ -78,7 +79,10 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | Chat (`/say`, system messages, join/leave, death messages) | Implemented, tested | Integration tests read chat NBT |
 | Permissions (operator list), duplicate-name and ban/whitelist checks at login | Implemented, tested | Integration tests cover op-only commands, ban, whitelist |
 | Persistent access lists (`world/access.json`) | Implemented, tested | Integration test checks ops and whitelist entries in `access.json` after `/whitelist add` and the duplicate-add message; the gameplay test restarts the server with that file present. Loading and precedence over config are covered by unit test `access_file_roundtrip` |
-| Command tree runtime parsing (Brigadier), `/execute`, signed chat, RCON, HTTP metrics | **Not implemented** | Simple whitespace parser |
+| Command tree runtime parsing (Brigadier), `/execute`, signed chat | **Not implemented** | Simple whitespace parser |
+| Source RCON server (`rcon_enabled`, `rcon_bind`, `rcon_password`) with auth and console commands | Implemented, simplified, tested | `ops_reload_rcon_and_http_metrics`: wrong password refused, auth accepted, `list`, unknown command, `stop`; restart needed to change RCON keys |
+| Optional HTTP Prometheus endpoint (`http_metrics_bind`, `GET /metrics`) | Implemented, simplified, tested | Same test: 200 with `aether_tps`/`aether_online` on `/metrics`, 404 on other paths; no auth/TLS |
+| Live configuration reload via console/RCON `reload` (MOTD, max players, difficulty, default gamemode, autosave, keep-alive, passive spawning) | Implemented, simplified, tested | Same test: edited `aether.toml`, `reload` reply, RCON `list` shows new capacity, status ping shows new MOTD and max players; restart-only fields are kept and logged |
 
 ## Persistence
 
@@ -89,18 +93,19 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | `level.dat` (time, spawn, game rules, raining/thundering, DataVersion 5023) | Implemented, tested | Integration test reads `Data.GameRules` and weather fields after restart |
 | Player `.dat` (position, rotation, health, food, gamemode, inventory, selected slot) | Implemented, tested | Integration tests verify inventory and block edits after restart |
 | `world/access.json` (ops, whitelist, bans, whitelist enabled) | Implemented, tested | Integration test and `access_file_roundtrip` unit test |
-| Runtime config reload, backups, region compaction, stats/advancements/session lock files | **Not implemented** | — |
+| Backups, region compaction, stats/advancements/session lock files | **Not implemented** | — |
 
 ## Testing and tooling
 
 | Item | Status |
 | --- | --- |
-| Unit tests | 81 unit tests across workspace crates (88 test functions including the 7 integration tests); all pass |
-| End-to-end integration tests | 7 tests launching the real binary: status/legacy/version, full session/commands/persistence, terrain/survival/items/unload, mobs/water/weather/gamerules/completion/restart weather timer, containers/crafting/chest/furnace/persistence, fluids/redstone-lite, hostile mobs/AI/persistence |
+| Unit tests | 82 unit tests across workspace crates (91 test functions including the 9 integration tests); all pass |
+| End-to-end integration tests | 9 tests launching the real binary: status/legacy/version, full session/commands/persistence, terrain/survival/items/unload, mobs/water/weather/gamerules/completion/restart weather timer, containers/crafting/chest/furnace/persistence, fluids/redstone-lite, hostile mobs/AI/persistence, mechanical blocks/repeaters/buttons/plates/doors/trapdoors/TNT, live reload/RCON/HTTP metrics |
 | Benchmarks | `tools/benchmark` (chunk encoding, packets, AES); results in `BENCHMARKS.md` |
 | Official vanilla 26.3 client run | **Not done** |
 | Online-mode end-to-end test | **Not done** |
-| Load tests, fuzzing, CI | **Not done** |
+| Load tests, fuzzing | **Not done** |
+| CI | Workflow added in `.github/workflows/ci.yml` (Ubuntu + Windows: build, tests, clippy); not run yet |
 | Platforms run | Windows x64, Rust stable |
 
 ## Command reference
@@ -109,4 +114,4 @@ In game (27): `ban`, `banlist`, `clear`, `deop`, `difficulty`, `fill`, `gamerule
 `give`, `help`, `kill`, `list`, `msg`, `op`, `pardon`, `save`, `say`, `seed`, `setblock`, `stop`,
 `summon`, `tell`, `time`, `tp`, `w`, `weather`, `whitelist`.
 
-Console: `stop`/`end`, `save`, `list`, `metrics`, `say <message>`.
+Console and RCON: `stop`/`end`, `save`, `list`, `metrics`, `say <message>`, `reload`. RCON isoff by default (`rcon_enabled = false`).

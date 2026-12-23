@@ -90,14 +90,29 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
 - Short grass, poppies, dandelions, saplings and other listed support plants pop off when their
   supporting block is removed and drop their item. Other plants and support rules (cactus, sugar
   cane, vines, doors, beds, etc.) are not simulated.
-- Redstone is a small subset: redstone wire (power 15 down to 0 computed from adjacent redstone
-  blocks, lit redstone torches and levers, propagated through wires), levers (toggle on
-  interaction), redstone torches, redstone blocks and redstone lamps (lit when adjacent to a
-  power source or a powered wire). Power does not pass through solid blocks, there are no
-  repeaters, comparators, observers, pistons, doors, trapdoors, buttons, pressure plates,
-  detectors, TNT, hoppers, dispensers, droppers, note blocks, powered rails, target blocks or
-  copper bulbs, redstone torches never turn off from power, wire connection shapes are fixed and
-  redstone components do not schedule ticks. Wire and lamp states are block states and are saved.
+- Redstone is a simplified subset: redstone wire (power 15 down to 0 computed from adjacent
+  power sources and repeaters, propagated through wires), levers, redstone torches, redstone
+  blocks and redstone lamps (lit when adjacent to a power source, repeater output or powered
+  wire). Mechanical devices: repeaters (delay 1–4 in the block state; input from the block
+  behind, output only to the block in front, scheduled after delay×2 ticks; they do not lock from
+  side power), buttons (press on use; 20-tick stone/blackstone, 30-tick wood release, also
+  released on restart), pressure plates (any player or mob standing on the block powers it; all
+  plate variants, including weighted plates, always output power 15; a restart clears pressed
+  plates only until the next tick), doors (placed from the item as two halves with hinge left;
+  use toggles both halves unless powered; redstone at either half opens and closes them),
+  trapdoors and fence gates (use toggles; redstone opens and closes them, ignoring use while
+  powered), and TNT (ignited by adjacent redstone power or flint and steel; 80-tick fuse;
+  radius-4 explosion with the same rules as the creeper blast; TNT blocks caught in a blast are
+  primed with a 10–29 tick fuse instead of breaking). Power does not pass through solid blocks;
+  there are no comparators, observers, pistons, hoppers, dispensers, droppers, note blocks,
+  powered/detector/activator rails, target blocks, daylight detectors, sculk sensors or copper
+  bulbs; redstone torches never turn off from power; wire connection shapes are fixed; buttons,
+  plates and repeaters do not react to neighbour block updates beyond redstone changes, and box
+  selection uses the full block. Wire, lamp and device `open`/`powered` states are block states
+  and are saved; pending timers (released buttons, repeater delays, TNT fuses) are kept in memory
+  only and lost if the server stops, so a primed TNT block stays as unprimed TNT after a restart
+  and a pressed button may stay pressed until used or powered on next tick. Redstone devices in a
+  powered state re-evaluate on the next block change, not on chunk load.
 - Block entities exist only for chests and furnaces (plus their NBT in chunk data and chunk
   packets). Signs, banners, beacons, hoppers, dispensers, droppers, brewing stands, enchanting
   tables, lecterns, campfires, jukeboxes, beds and all other block entities are not implemented.
@@ -270,10 +285,26 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
   full and on chunk eviction). Block, entity, container and light update packets are sent
   immediately outside chunk batches. The exact vanilla batch scheduler (frame-time based batch
   size calculator and in-flight limits) is not reproduced.
-- No RCON, query protocol, Prometheus/HTTP endpoint or external admin API. Console input only
-  (stdin).
-- Metrics are in-memory only; the console `metrics` command prints tick average, p95, max, TPS
-  estimate and counters; a shutdown summary is logged.
+- Console input (stdin) accepts `stop`/`end`, `save`, `list`, `metrics`, `say <message>` and
+  `reload`. A minimal Source RCON server can be enabled with `rcon_enabled = true`,
+  `rcon_bind` and `rcon_password` (default loopback port 25575). It supports the auth and
+  command packets only (single password, no multi-packet auth challenge, responses split into
+  4 KiB packets, 5-second command timeout); RCON stays disabled while the password is empty and
+  changes to the RCON keys need a restart. The Minecraft query protocol is not implemented.
+- An optional HTTP server (`http_metrics_bind`, empty = disabled) answers `GET /metrics` with
+  Prometheus text format (TPS, mspt average/p95/max, worst tick, online players and counters) and
+  404 for other paths. It has no authentication, TLS, gzip or keep-alive; bind it to loopback
+  unless you expose it deliberately.
+- Live config reload: `reload` re-reads `aether.toml` and applies MOTD, max players, difficulty
+  (broadcast to players), default gamemode for new players, autosave interval, keep-alive timeout
+  and passive-mob spawning to new connections and the running core. Restart-only settings
+  (`bind`, view/simulation distance, `online_mode`, compression threshold, world directory,
+  level name, seed, level type, `rcon_*`, `http_metrics_bind`, and the access lists from the
+  config) are kept at their running values and a warning lists the ignored changes. A reload
+  error leaves the running configuration unchanged. `level.dat` difficulty is not rewritten
+  until the next save because existing level.dat fields are preserved.
+- Metrics are in-memory only; the console `metrics` and RCON commands print tick average, p95,
+  max, TPS estimate and counters; a shutdown summary is logged.
 - No rate limiting on chat or commands beyond the outbound channel full-kick policy; no packet
   rate limits. Block simulation processes at most 1024 delayed checks per tick and drops the
   remainder in the queue for later ticks, so extreme water floods can lag behind.
@@ -289,7 +320,9 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
 
 - Built and tested on Windows x64 with Rust stable. The code is cross-platform, but Linux and macOS
   were not run.
-- No fuzzing, no property tests beyond unit tests, no CI pipeline, no load test with more than
-  five simultaneous test clients.
+- No fuzzing, no property tests beyond unit tests, no load test with more than five
+  simultaneous test clients. A GitHub Actions workflow (`.github/workflows/ci.yml`) runs the
+  workspace build, tests and clippy on Ubuntu and Windows, but it has not been run yet (no CI
+  run was performed here).
 - The encryption path is covered by unit tests; the end-to-end online login path is untested.
 - No official client test, no screenshot or visual verification of the world in a client.
