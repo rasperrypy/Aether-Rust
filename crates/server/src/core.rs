@@ -2382,7 +2382,7 @@ impl Core {
         // Connected wire component(s) touching the changed position.
         let mut component: HashSet<(i32, i32, i32)> = HashSet::new();
         let mut stack: Vec<(i32, i32, i32)> = Vec::new();
-        let mut consider = |sx: i32, sy: i32, sz: i32, stack: &mut Vec<(i32, i32, i32)>, component: &HashSet<(i32, i32, i32)>| {
+        let consider = |sx: i32, sy: i32, sz: i32, stack: &mut Vec<(i32, i32, i32)>, component: &HashSet<(i32, i32, i32)>| {
             let p = (sx, sy, sz);
             if !component.contains(&p)
                 && data::block_name(self.world.get_block(sx, sy, sz)) == Some("minecraft:redstone_wire")
