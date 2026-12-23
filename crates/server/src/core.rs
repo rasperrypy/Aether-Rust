@@ -254,10 +254,13 @@ impl Core {
                 _ = timer.wait() => {
                     let started = Instant::now();
                     self.tick();
+                    if (93..=98).contains(&self.tick_count) { eprintln!("LOOP after tick {}", self.tick_count); }
                     self.metrics.record_tick(started.elapsed().as_secs_f64() * 1000.0);
                 }
             }
+            if (93..=98).contains(&self.tick_count) { eprintln!("LOOP before flush {} pending={:?}", self.tick_count, self.pending_light); }
             self.flush_light_updates();
+            if (93..=98).contains(&self.tick_count) { eprintln!("LOOP after flush {}", self.tick_count); }
             self.process_kicks();
             if self.shutdown_now {
                 break;
@@ -4572,17 +4575,24 @@ impl Core {
         if self.rule("doDaylightCycle") {
             self.world.time += 1;
         }
+        let dbg = (80..=115).contains(&self.tick_count);
         self.tick_keepalive();
         self.tick_items();
         self.tick_mobs();
         self.tick_furnaces();
+        if dbg { eprintln!("T{} before visibility", self.tick_count); }
         if self.tick_count % 10 == 0 {
             self.refresh_mob_visibility();
         }
+        if dbg { eprintln!("T{} before players", self.tick_count); }
         self.tick_players();
+        if dbg { eprintln!("T{} before scheduled", self.tick_count); }
         self.tick_scheduled();
+        if dbg { eprintln!("T{} after scheduled", self.tick_count); }
         self.tick_weather();
+        if dbg { eprintln!("T{} before evict", self.tick_count); }
         self.tick_evict();
+        if dbg { eprintln!("T{} after evict", self.tick_count); }
         if self.tick_count % 20 == 0 {
             let packet = self.time_packet();
             self.broadcast_packet(&packet);
