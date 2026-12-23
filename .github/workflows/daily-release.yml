@@ -1,0 +1,115 @@
+name: Daily release
+
+on:
+  schedule:
+    # 14:00 UTC = 15:00 en France (hiver, UTC+1) ; 16:00 en été (UTC+2)
+    - cron: "0 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release
+        run: cargo build --release --workspace --locked
+
+      - name: Package binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp target/release/*.exe dist/
+          else
+            find target/release -maxdepth 1 -type f -executable -exec cp {} dist/ \;
+          fi
+          cd dist
+          tar -czf "../aether-server-${{ matrix.target }}.tar.gz" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aether-server-${{ matrix.target }}
+          path: aether-server-${{ matrix.target }}.tar.gz
+
+  publish:
+    name: Publish release
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create tag and release with changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TODAY="$(date -u +%Y-%m-%d)"
+          TAG="daily-${TODAY}"
+          PREV="$(git tag -l 'daily-*' --sort=-creatordate | head -n1 || true)"
+
+          if [ -n "$PREV" ]; then
+            RANGE="${PREV}..HEAD"
+            BASE_NOTE="Modifications depuis \`${PREV}\`."
+          else
+            RANGE="HEAD"
+            BASE_NOTE="Première release (tout l'historique)."
+          fi
+
+          {
+            echo "## ${TAG}"
+            echo
+            echo "${BASE_NOTE}"
+            echo
+            echo "### Commits"
+            echo
+            if [ "$RANGE" = "HEAD" ]; then
+              git log --no-merges --pretty='- %s (%h)' HEAD
+            else
+              git log --no-merges --pretty='- %s (%h)' "${RANGE}"
+            fi
+            echo
+            echo "### Téléchargements"
+            echo
+            echo "- \`aether-server-x86_64-unknown-linux-gnu.tar.gz\`"
+            echo "- \`aether-server-x86_64-pc-windows-msvc.tar.gz\`"
+          } > /tmp/changelog.md
+
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "Tag ${TAG} déjà présent, mise à jour de la release."
+            gh release upload "${TAG}" artifacts/*/*.tar.gz --clobber
+            gh release edit "${TAG}" --title "${TAG}" --notes-file /tmp/changelog.md
+          else
+            git tag -a "${TAG}" -m "${TAG}"
+            git push origin "refs/tags/${TAG}"
+            gh release create "${TAG}" artifacts/*/*.tar.gz \
+              --title "${TAG}" \
+              --notes-file /tmp/changelog.md
+          fi
