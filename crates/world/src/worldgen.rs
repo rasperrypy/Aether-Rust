@@ -26,13 +26,10 @@
 
 use aether_data as data;
 
+use crate::vanilla;
 use crate::{Chunk, KnownIds, MAX_Y, MIN_Y, SECTIONS, SECTION_VOLUME};
 
 pub const SEA_LEVEL: i32 = 63;
-const CAVE_Y0: i32 = -56;
-const CAVE_STEP_Y: i32 = 8;
-const CAVE_Y_LEVELS: usize = 34;
-const CAVE_MAX_Y: i32 = 200;
 
 /// Overworld biomes produced by the climate table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1336,9 +1333,15 @@ impl Gen {
     fn place_tree(&mut self, kind: TreeKind, xx: i32, zz: i32, base: i32, pick: u32, extra: u32, roll: u32) {
         let b = self.b;
         match kind {
-            TreeKind::Oak | TreeKind::Birch | TreeKind::SwampOak => {
+            TreeKind::Oak | TreeKind::Birch | TreeKind::SwampOak | TreeKind::PaleOak => {
                 let birch = kind == TreeKind::Birch || (kind == TreeKind::Oak && pick < extra && extra > 0);
-                let (log, leaves) = if birch { (b.birch_log, b.birch_leaves) } else { (b.oak_log, b.oak_leaves) };
+                let (log, leaves) = if kind == TreeKind::PaleOak {
+                    (b.pale_oak_log, b.pale_oak_leaves)
+                } else if birch {
+                    (b.birch_log, b.birch_leaves)
+                } else {
+                    (b.oak_log, b.oak_leaves)
+                };
                 let trunk = if kind == TreeKind::SwampOak { 4 + (roll % 2) as i32 } else { 4 + (pick % 3) as i32 };
                 let top = base + trunk - 1;
                 if top + 2 > MAX_Y {
@@ -1599,7 +1602,7 @@ impl Gen {
             Plains => self.pick_cover(grass_like, roll, 320, &[f[0], f[1], f[2], f[3]]),
             SunflowerPlains => self.pick_cover(grass_like, roll, 340, &[f[1], f[0], f[2]]),
             Meadow => self.pick_cover(grass_like, roll, 160, &[f[4], f[5], f[2], f[3], f[0], f[1], f[6]]),
-            Forest | FlowerForest => {
+            Forest | FlowerForest | DappledForest => {
                 let flower_share = if biome == FlowerForest { 160 } else { 30 };
                 if !grass_like {
                     return None;
@@ -1613,9 +1616,12 @@ impl Gen {
                 }
                 None
             }
-            BirchForest | DarkForest | CherryGrove => {
+            BirchForest | DarkForest | CherryGrove | OldGrowthBirchForest | PaleGarden => {
                 if !grass_like {
                     return None;
+                }
+                if biome == PaleGarden {
+                    return (roll < 70).then_some(b.short_grass);
                 }
                 if biome == DarkForest && roll < 8 {
                     return Some(if roll & 1 == 0 { b.red_mushroom } else { b.brown_mushroom });
@@ -1631,7 +1637,7 @@ impl Gen {
                 }
                 None
             }
-            Taiga => {
+            Taiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga => {
                 if !grass_like {
                     return None;
                 }
@@ -1658,7 +1664,7 @@ impl Gen {
                 }
                 None
             }
-            Savanna | SavannaPlateau => self.pick_cover(grass_like, roll, 260, &[f[1]]),
+            Savanna | SavannaPlateau | WindsweptSavanna => self.pick_cover(grass_like, roll, 260, &[f[1]]),
             Jungle | SparseJungle | BambooJungle => {
                 if !grass_like {
                     return None;
@@ -1674,7 +1680,7 @@ impl Gen {
                 }
                 None
             }
-            Swamp => {
+            Swamp | MangroveSwamp => {
                 if !grass_like {
                     return None;
                 }
@@ -1746,6 +1752,7 @@ enum TreeKind {
     RedMushroom,
     BrownMushroom,
     SwampOak,
+    PaleOak,
 }
 
 /// Returns `(kind, chance per 1000, extra clearance, mixed-birch chance)`
@@ -1757,17 +1764,23 @@ fn tree_chance(biome: Biome) -> Option<(TreeKind, u32, i32, u32)> {
         SunflowerPlains => (TreeKind::Oak, 4, 2, 0),
         Forest => (TreeKind::Oak, 72, 2, 25),
         FlowerForest => (TreeKind::Oak, 44, 2, 35),
+        DappledForest => (TreeKind::Oak, 64, 2, 30),
         BirchForest => (TreeKind::Birch, 62, 2, 0),
+        OldGrowthBirchForest => (TreeKind::Birch, 58, 2, 0),
         DarkForest => (TreeKind::DarkOak, 56, 3, 0),
+        PaleGarden => (TreeKind::PaleOak, 40, 2, 0),
         Taiga => (TreeKind::Spruce, 52, 2, 0),
+        OldGrowthPineTaiga | OldGrowthSpruceTaiga => (TreeKind::Spruce, 60, 2, 0),
         SnowyTaiga => (TreeKind::Spruce, 34, 2, 0),
         SnowyPlains | Grove => (TreeKind::Spruce, 5, 2, 0),
         Desert | Badlands | ErodedBadlands => (TreeKind::Cactus, 7, 1, 0),
         WoodedBadlands => (TreeKind::Oak, 8, 2, 0),
         Savanna | SavannaPlateau => (TreeKind::Acacia, 18, 3, 0),
+        WindsweptSavanna => (TreeKind::Acacia, 14, 3, 0),
         Jungle | BambooJungle => (TreeKind::Jungle, 72, 4, 0),
         SparseJungle => (TreeKind::Jungle, 16, 4, 0),
         Swamp => (TreeKind::SwampOak, 18, 3, 0),
+        MangroveSwamp => (TreeKind::SwampOak, 22, 3, 0),
         CherryGrove => (TreeKind::Cherry, 34, 2, 0),
         Meadow => (TreeKind::Oak, 4, 2, 0),
         MushroomFields => {
@@ -1793,7 +1806,7 @@ fn tree_ground_ok(kind: TreeKind, ground: u16, b: &Blocks) -> bool {
     match kind {
         TreeKind::Spruce => ground == b.grass || ground == b.podzol || ground == b.snow_block || ground == b.dirt,
         TreeKind::Cactus => ground == b.sand || ground == b.red_sand,
-        TreeKind::Oak | TreeKind::Birch | TreeKind::DarkOak | TreeKind::Acacia | TreeKind::Jungle | TreeKind::Cherry | TreeKind::SwampOak => {
+        TreeKind::Oak | TreeKind::Birch | TreeKind::DarkOak | TreeKind::Acacia | TreeKind::Jungle | TreeKind::Cherry | TreeKind::SwampOak | TreeKind::PaleOak => {
             ground == b.grass || ground == b.podzol || ground == b.mycelium || ground == b.dirt
         }
         TreeKind::RedMushroom | TreeKind::BrownMushroom => ground == b.mycelium || ground == b.grass || ground == b.podzol,
