@@ -202,6 +202,22 @@ impl XoshiroPositionalRandomFactory {
         let s = seed as u64;
         XoroshiroRandomSource::from_raw(s ^ self.seed_lo, s ^ self.seed_hi)
     }
+
+    /// `XoroshiroPositionalRandomFactory.at(x, y, z)`.
+    pub fn at(&self, x: i32, y: i32, z: i32) -> XoroshiroRandomSource {
+        let mut seed = (x.wrapping_mul(3129871) as i64)
+            ^ ((z as i64).wrapping_mul(116129781))
+            ^ (y as i64);
+        seed = seed
+            .wrapping_mul(seed)
+            .wrapping_mul(42317861)
+            .wrapping_add(seed.wrapping_mul(11));
+        let positional_seed = seed >> 16;
+        XoroshiroRandomSource::from_seed_lo_hi(
+            positional_seed ^ self.seed_lo as i64,
+            self.seed_hi as i64,
+        )
+    }
 }
 
 /// Worldgen root random factory: `XOROSHIRO.newInstance(seed).forkPositional()`.
