@@ -1950,6 +1950,15 @@ async fn wait_block_update(
 ) -> Option<((i32, i32, i32), i32)> {
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     loop {
+        if let Some(pos) = client.skipped.iter().position(|(id, body)| {
+            *id == ids::play_clientbound::BLOCK_UPDATE && {
+                let (p, s) = block_update_info(body);
+                pred(p, s)
+            }
+        }) {
+            let (_, body) = client.skipped.remove(pos);
+            return Some(block_update_info(&body));
+        }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return None;
