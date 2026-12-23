@@ -206,31 +206,7 @@ impl World {
     pub fn find_spawn(&self) -> (i32, i32, i32) {
         match self.level_type {
             LevelType::Flat => (0, -60, 0),
-            LevelType::Default => {
-                // Prefer a temperate grassy biome for a friendly spawn point.
-                for r in 0..128i32 {
-                    for dz in -r..=r {
-                        for dx in -r..=r {
-                            if dx.abs() != r && dz.abs() != r {
-                                continue;
-                            }
-                            let col = worldgen::column_info(self.seed, dx, dz);
-                            if col.height <= 64 || !worldgen::is_spawn_biome(col.biome) {
-                                continue;
-                            }
-                            let chunk = self.generated_chunk(dx.div_euclid(16), dz.div_euclid(16));
-                            if chunk.get(dx, col.height, dz) == Some(self.ids.grass_block)
-                                && chunk.get(dx, col.height + 1, dz) == Some(self.ids.air)
-                                && chunk.get(dx, col.height + 2, dz) == Some(self.ids.air)
-                            {
-                                return (dx, col.height + 1, dz);
-                            }
-                        }
-                    }
-                }
-                let col = worldgen::column_info(self.seed, 0, 0);
-                (0, (col.height + 2).clamp(65, MAX_Y - 2), 0)
-            }
+            LevelType::Default => worldgen::find_spawn_column(self.seed, &self.ids),
         }
     }
 
