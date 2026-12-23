@@ -389,7 +389,7 @@ impl Core {
         };
         new_config.sanitize();
         let old = &self.config;
-        let mut ignored: Vec<&str> = Vec::new();
+        let mut warned: Vec<&str> = Vec::new();
         macro_rules! keep {
             ($field:ident, $label:expr) => {
                 if new_config.$field != old.$field {
@@ -398,7 +398,6 @@ impl Core {
                 new_config.$field = old.$field.clone();
             };
         }
-        let mut warned: Vec<&str> = Vec::new();
         keep!(bind, "bind");
         keep!(view_distance, "view_distance");
         keep!(simulation_distance, "simulation_distance");
@@ -418,10 +417,7 @@ impl Core {
         if !warned.is_empty() {
             warn!("reload: restart-required settings kept unchanged: {}", warned.join(", "));
         }
-        ignored.push("restart");
-        let _ = ignored;
         let new_difficulty = new_config.difficulty_id();
-        let new_gamemode = new_config.gamemode;
         self.config = new_config;
         if new_difficulty != self.difficulty {
             self.difficulty = new_difficulty;
@@ -433,7 +429,7 @@ impl Core {
             self.config.motd,
             self.config.max_players,
             self.config.difficulty,
-            new_gamemode,
+            self.config.gamemode,
             self.config.autosave_seconds,
             self.config.keepalive_timeout_seconds,
             self.config.spawn_passive_mobs
