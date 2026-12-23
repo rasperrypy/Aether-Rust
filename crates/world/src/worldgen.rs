@@ -81,6 +81,18 @@ pub enum Biome {
     FrozenPeaks,
     JaggedPeaks,
     StonyPeaks,
+    DappledForest,
+    DeepDark,
+    DripstoneCaves,
+    DeepFrozenOcean,
+    LushCaves,
+    MangroveSwamp,
+    OldGrowthBirchForest,
+    OldGrowthPineTaiga,
+    OldGrowthSpruceTaiga,
+    PaleGarden,
+    SulfurCaves,
+    WindsweptSavanna,
 }
 
 impl Biome {
@@ -131,7 +143,23 @@ impl Biome {
             FrozenPeaks => "minecraft:frozen_peaks",
             JaggedPeaks => "minecraft:jagged_peaks",
             StonyPeaks => "minecraft:stony_peaks",
+            DappledForest => "minecraft:dappled_forest",
+            DeepDark => "minecraft:deep_dark",
+            DripstoneCaves => "minecraft:dripstone_caves",
+            DeepFrozenOcean => "minecraft:deep_frozen_ocean",
+            LushCaves => "minecraft:lush_caves",
+            MangroveSwamp => "minecraft:mangrove_swamp",
+            OldGrowthBirchForest => "minecraft:old_growth_birch_forest",
+            OldGrowthPineTaiga => "minecraft:old_growth_pine_taiga",
+            OldGrowthSpruceTaiga => "minecraft:old_growth_spruce_taiga",
+            PaleGarden => "minecraft:pale_garden",
+            SulfurCaves => "minecraft:sulfur_caves",
+            WindsweptSavanna => "minecraft:windswept_savanna",
         }
+    }
+
+    pub fn from_name(name: &str) -> Option<Biome> {
+        ALL_BIOMES.iter().copied().find(|biome| biome.name() == name)
     }
 
     pub fn id(self) -> u16 {
@@ -201,6 +229,18 @@ pub const ALL_BIOMES: &[Biome] = &[
     Biome::FrozenPeaks,
     Biome::JaggedPeaks,
     Biome::StonyPeaks,
+    Biome::DappledForest,
+    Biome::DeepDark,
+    Biome::DripstoneCaves,
+    Biome::DeepFrozenOcean,
+    Biome::LushCaves,
+    Biome::MangroveSwamp,
+    Biome::OldGrowthBirchForest,
+    Biome::OldGrowthPineTaiga,
+    Biome::OldGrowthSpruceTaiga,
+    Biome::PaleGarden,
+    Biome::SulfurCaves,
+    Biome::WindsweptSavanna,
 ];
 
 // ---------------------------------------------------------------------------
