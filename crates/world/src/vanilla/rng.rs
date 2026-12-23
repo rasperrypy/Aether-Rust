@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn positional_hash_seed_matches_vanilla() {
-        let mut root = worldgen_root(12345);
+        let root = worldgen_root(12345);
         let mut terrain = root.from_hash_of("minecraft:terrain");
         assert_eq!(terrain.next_long(), 2469905110261187857);
         assert_eq!(terrain.next_double(), f64::from_bits(0x3fe8_68c3_5038_13c4));
