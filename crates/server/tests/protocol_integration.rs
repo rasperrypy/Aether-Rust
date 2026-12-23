@@ -2404,7 +2404,7 @@ async fn mechanical_blocks_redstone_devices_and_tnt() {
     alice.command("setblock 0 -60 0 redstone_block").await;
     let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 0) && s == repeater("true")).await;
     assert!(got.is_some(), "repeater powers from the block behind it");
-    let got = wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 0) && s == wire_state(15, "none", "none", "none", "side")).await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 0) && s == wire_state(15, "none", "none", "side", "side")).await;
     assert!(got.is_some(), "repeater drives the wire in front of it");
     assert!(wait_block_update(&mut alice, 5000, |p, s| p == (3, -60, 0) && s == lamp_lit).await.is_some(), "lamp lights from repeater-driven wire");
     alice.command("setblock 1 -60 1 redstone_wire").await;
@@ -2412,7 +2412,7 @@ async fn mechanical_blocks_redstone_devices_and_tnt() {
     assert!(got.is_some(), "a wire on the side of a powered repeater stays unpowered");
     alice.command("setblock 0 -60 0 air").await;
     assert!(wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 0) && s == repeater("false")).await.is_some(), "repeater turns off after losing input");
-    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 0) && s == wire_state(0, "none", "none", "none", "side")).await.is_some());
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 0) && s == wire_state(0, "none", "none", "side", "side")).await.is_some());
     assert!(wait_block_update(&mut alice, 5000, |p, s| p == (3, -60, 0) && s == lamp_unlit).await.is_some());
 
     // ---- Button: press powers, release after its press time ----
