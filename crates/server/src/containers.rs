@@ -512,7 +512,6 @@ pub fn apply_click(
     }
     let index = slot as usize;
     let main_then_hotbar = [layout.main.clone(), layout.hotbar.clone()];
-    let hotbar_then_main = [layout.hotbar.clone(), layout.main.clone()];
 
     // Result slot (inventory 2×2 and crafting table 3×3).
     if layout.result == Some(index) {
@@ -710,7 +709,7 @@ pub fn apply_click(
                 let ok_a = a.is_empty() || can_place(layout, target, a);
                 let ok_b = b.is_empty() || can_place(layout, index, b);
                 if ok_a && ok_b {
-                    std::mem::swap(&mut slots[index], &mut slots[target]);
+                    slots.swap(index, target);
                 }
             }
         }
