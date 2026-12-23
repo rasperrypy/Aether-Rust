@@ -1,68 +1,112 @@
+<div align="center">
+
 # Aether Server
 
-A native **Rust** server for **Minecraft: Java Edition 26.3** (protocol **777**, data version **5023**).
-It speaks the vanilla protocol directly: no Java at runtime, and no Paper, Spigot, Fabric or vanilla
-server behind it.
+**Un serveur natif en Rust pour Minecraft: Java Edition 26.3**  
+Protocole **777** · Data version **5023** · Sans Java à l'exécution
 
-> Aether Server is an independent project. It is not affiliated with, endorsed by, or associated
-> with Mojang Studios or Microsoft.
+[![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
+[![Rust](https://img.shields.io/badge/Rust-1.85%2B-orange?style=for-the-badge&logo=rust&logoColor=white)](rust-toolchain.toml)
+[![Minecraft](https://img.shields.io/badge/Minecraft-Java%2026.3-3c8527?style=for-the-badge&logo=minecraft&logoColor=white)](https://www.minecraft.net)
+[![Protocol](https://img.shields.io/badge/protocol-777-lightgrey?style=for-the-badge)](#)
+[![Data version](https://img.shields.io/badge/data%20version-5023-lightgrey?style=for-the-badge)](#)
 
-## Current state (honest summary)
+<br>
 
-| Area | Status |
+[![Lines of code](https://img.shields.io/badge/lines%20of%20code-18%20894-blue?style=flat-square)](#stats-du-projet)
+[![Rust files](https://img.shields.io/badge/Rust%20files-38-blue?style=flat-square)](#stats-du-projet)
+[![Crates](https://img.shields.io/badge/workspace%20crates-14-blue?style=flat-square)](#stats-du-projet)
+[![Packages](https://img.shields.io/badge/workspace%20packages-19-blue?style=flat-square)](#stats-du-projet)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078d7?style=flat-square)](#)
+[![Status](https://img.shields.io/badge/status-en%20d%C3%A9veloppement-yellow?style=flat-square)](#)
+
+</div>
+
+<br>
+
+> Aether Server est un projet indépendant. Il n'est ni affilié, ni approuvé, ni associé à Mojang Studios ou Microsoft.
+
+Aether Server parle le protocole vanilla directement : aucun Java à l'exécution, et aucun serveur
+Paper, Spigot, Fabric ou vanilla derrière lui.
+
+---
+
+## Sommaire
+
+- [État actuel](#état-actuel)
+- [Démarrage rapide](#démarrage-rapide)
+- [Commandes](#commandes)
+- [Stats du projet](#stats-du-projet)
+- [Structure du workspace](#structure-du-workspace)
+- [Tests et benchmarks](#tests-et-benchmarks)
+- [Documentation](#documentation)
+- [Licence](#licence)
+
+---
+
+## État actuel
+
+Résumé honnête de ce qui fonctionne, ce qui est partiel et ce qui manque.
+
+| Zone | État |
 | --- | --- |
-| Status ping, legacy 0xFE ping, protocol-version check | Working, covered by integration tests |
-| Offline-mode login (`OfflinePlayer:<name>` UUID v3) | Working, covered by integration tests |
-| Online-mode crypto path (RSA-1024, AES-128/CFB8, `hasJoined`) | Implemented and unit-tested; not verified end-to-end against the Mojang session server or an official client |
-| Compression (zlib, threshold from config) | Working |
-| Configuration state replay (32 registries, tags, recipes, advancements, commands) | Working; 32 registry payloads are byte-identical to the official 26.3 data |
-| Play entry sequence (login, position, abilities, attributes, time, weather, border, chunks, light) | Working; flat chunk packets are byte-identical to vanilla 26.3 captures |
-| World generators: flat superflat and a seeded `default` multi-biome overworld (44 biomes across climate zones, oceans/rivers/beaches, mountains and peaks, biome surface layers, deepslate, caves with lava, ore bands, biome trees and plants, ice) | Working (vanilla-style rules; not Mojang's noise router, so seeds differ from vanilla; see limitations) |
-| Block placing, breaking, drops, gravity blocks, simplified water flow, plant support | Working (simplified, see limitations) |
-| Passive mobs: cow, pig, sheep, chicken, rabbit (natural spawn, wandering AI, melee combat, drops) | Working (simplified; not saved to disk) |
-| Survival mechanics: fall/void/starvation damage, natural regeneration, death, respawn, dropped item entities with pickup, player melee, PvP rule | Working (simplified, see limitations) |
-| Persistent state: Anvil regions, `level.dat` (time, spawn, game rules, weather state and timer), player `.dat`, `access.json` (ops, whitelist, bans) | Working; persistence checks in integration tests, access-file loading in a unit test |
-| Commands (27), console (`stop`, `save`, `list`, `metrics`, `say`), contextual tab completion | Working subset |
-| Multiple players (visibility, tab list, chat, `/say`) | Working |
-| Hostile mobs, breeding, nether/end, structures, ravines, full aquifers, vanilla-identical seeds, redstone, lava flow, block entities, inventory windows, crafting, lighting updates | **Not implemented** |
+| Ping de liste des serveurs, ping legacy 0xFE, vérification de version de protocole | ✅ Fonctionne, couvert par tests d'intégration |
+| Connexion hors-ligne (`OfflinePlayer:<name>`, UUID v3) | ✅ Fonctionne, couvert par tests d'intégration |
+| Chemin crypto du mode en ligne (RSA-1024, AES-128/CFB8, `hasJoined`) | ⚠️ Implémenté et testé unitairement ; pas vérifié de bout en bout contre le serveur de session Mojang ni un client officiel |
+| Compression (zlib, seuil depuis la config) | ✅ Fonctionne |
+| Rejeu de l'état de configuration (32 registres, tags, recettes, advancements, commandes) | ✅ Fonctionne ; 32 payloads de registre identiques octet pour octet aux données officielles 26.3 |
+| Séquence d'entrée en jeu (login, position, abilities, attributs, temps, météo, bordure, chunks, lumière) | ✅ Fonctionne ; les paquets de chunks plats sont identiques octet pour octet aux captures vanilla 26.3 |
+| Générateurs : superflat et `default` multi-biomes (44 biomes, océans/rivières/plages, montagnes et sommets, couches de surface par biome, deepslate, grottes avec lave, bandes de minerais, arbres et plantes par biome, glace) | ✅ Fonctionne (règles de style vanilla ; pas le noise router de Mojang, donc graines différentes de vanilla ; voir limites) |
+| Pose et casse de blocs, drops, blocs de gravité, écoulement d'eau simplifié, support des plantes | ✅ Fonctionne (simplifié, voir limites) |
+| Créatures passives : vache, cochon, mouton, poule, lapin (apparition naturelle, errance, combat au corps à corps, butin) | ✅ Fonctionne (simplifié ; pas sauvegardé sur disque) |
+| Mécaniques de survie : chute, vide, faim, régénération naturelle, mort, réapparition, entités d'objets au sol ramassables, mêlée du joueur, règle PvP | ✅ Fonctionne (simplifié, voir limites) |
+| État persistant : régions Anvil, `level.dat` (temps, spawn, règles de jeu, état et minuteur de météo), `.dat` du joueur, `access.json` (ops, whitelist, bans) | ✅ Fonctionne ; vérifié par tests d'intégration, chargement de `access.json` par test unitaire |
+| Commandes (27), console (`stop`, `save`, `list`, `metrics`, `say`), complétion tabulaire contextuelle | ✅ Sous-ensemble fonctionnel |
+| Plusieurs joueurs (visibilité, tab list, chat, `/say`) | ✅ Fonctionne |
+| Créatures hostiles, reproduction, nether/end, structures, ravines, aquifères complets, graines identiques à vanilla, redstone, écoulement de lave, block entities, fenêtres d'inventaire, crafting, mises à jour de lumière | ❌ **Non implémenté** |
 
-**Important:** the official vanilla 26.3 client was **not** launched against this server in the
-build environment. Compatibility is supported by (a) official 26.3 data-generator reports,
-(b) byte-for-byte comparisons with packets and chunks captured from a running vanilla 26.3 server,
-and (c) an independent Python test client and a Rust test client that speak the 26.3 wire format.
-Please verify in the real client and report differences.
+**Important :** le client vanilla 26.3 officiel n'a **pas** été lancé contre ce serveur dans
+l'environnement de build. La compatibilité repose sur (a) les rapports officiels du data generator
+26.3, (b) des comparaisons octet pour octet avec des paquets et chunks capturés sur un serveur
+vanilla 26.3 en marche, et (c) un client de test Python indépendant et un client de test Rust qui
+parlent le format réseau 26.3. Merci de vérifier dans le vrai client et de signaler les différences.
 
-See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)
-and [ROADMAP.md](ROADMAP.md) for details.
+Voir [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)
+et [ROADMAP.md](ROADMAP.md) pour les détails.
 
-## Quick start
+---
 
-Requirements: Rust stable (1.85 or newer). Java is **not** required to build or run Aether Server.
-The only tool that mentions Java is the optional research helper `tools/data-extractor`; it is not
-part of the build or runtime.
+## Démarrage rapide
+
+Prérequis : Rust stable (1.85 ou plus récent). **Java n'est pas requis** pour compiler ou lancer Aether Server.
+Seul l'outil optionnel de recherche `tools/data-extractor` mentionne Java ; il ne fait pas partie du build
+ni du runtime.
 
 ```sh
 cargo build --release
-cp aether.example.toml aether.toml   # edit as needed
+cp aether.example.toml aether.toml   # à adapter au besoin
 ./target/release/aether-server --config aether.toml
 ```
 
-On Windows the binary is `target\release\aether-server.exe`. If the configuration file does not
-exist, a default `aether.toml` is created next to the given path. With the default configuration
-the server listens on `127.0.0.1:25565` in offline mode, uses the `default` terrain generator and
-stores the world in `./world`. Passive animals spawn near players by default; set
-`spawn_passive_mobs = false` in `aether.toml` or use `/gamerule doMobSpawning false` to turn this
-off.
+Sur Windows le binaire est `target\release\aether-server.exe`. Si le fichier de configuration n'existe
+pas, un `aether.toml` par défaut est créé à côté du chemin donné. Avec la configuration par défaut,
+le serveur écoute sur `127.0.0.1:25565` en mode hors-ligne, utilise le générateur `default` et stocke
+le monde dans `./world`. Les animaux passifs apparaissent près des joueurs par défaut ; mettez
+`spawn_passive_mobs = false` dans `aether.toml` ou utilisez `/gamerule doMobSpawning false` pour les couper.
 
-The default quick-start settings are safe for local testing: loopback address, offline mode, view
-distance 4. Change `online_mode = true` only when you can reach the Mojang session server.
+Les réglages par défaut sont sûrs pour des tests locaux : adresse loopback, mode hors-ligne, distance de vue 4.
+Passez `online_mode = true` seulement quand vous pouvez joindre le serveur de session Mojang.
 
-### Console commands
+---
 
-The server reads stdin. Supported console commands: `stop` (or `end`), `save`, `list`, `metrics`,
-`say <message>`. `Ctrl+C` also triggers a clean save and shutdown.
+## Commandes
 
-### In-game commands
+### Console
+
+Le serveur lit l'entrée standard. Commandes console : `stop` (ou `end`), `save`, `list`, `metrics`,
+`say <message>`. `Ctrl+C` déclenche aussi une sauvegarde et un arrêt propre.
+
+### En jeu
 
 `/help`, `/list`, `/say <message>`, `/seed`, `/time query|set|add <value>`,
 `/tp <player> | <target> | <x> <y> <z> | <player> <x> <y> <z>`,
@@ -75,60 +119,103 @@ The server reads stdin. Supported console commands: `stop` (or `end`), `save`, `
 `/kill [target]`, `/clear [target]`, `/msg|/tell|/w <player> <message>`,
 `/weather clear|rain|thunder [seconds]`.
 
-Management commands require an operator name from `ops` in `aether.toml` (or added with `/op`).
-Coordinates accept absolute numbers and `~`/`~N` relative offsets. `/kill` and `/clear` accept
-player names and the selectors `@s`, `@p`, `@a` and `@r`. `/summon` supports the passive mobs
-`cow`, `pig`, `sheep`, `chicken` and `rabbit`. Game rules: `doDaylightCycle`, `doMobSpawning`,
+Les commandes d'administration exigent un nom d'opérateur depuis `ops` dans `aether.toml` (ou ajouté avec `/op`).
+Les coordonnées acceptent les nombres absolus et les décalages relatifs `~`/`~N`. `/kill` et `/clear` acceptent
+des noms de joueurs et les sélecteurs `@s`, `@p`, `@a` et `@r`. `/summon` supporte les créatures passives
+`cow`, `pig`, `sheep`, `chicken` et `rabbit`. Règles de jeu : `doDaylightCycle`, `doMobSpawning`,
 `doWeatherCycle`, `keepInventory`, `naturalRegeneration`, `pvp`.
 
-## Workspace layout
+---
 
-| Path | Contents |
+## Stats du projet
+
+<div align="center">
+
+![Repo size](https://img.shields.io/github/repo-size/rasperrypy/freebuff-local-project?style=for-the-badge)
+![Last commit](https://img.shields.io/github/last-commit/rasperrypy/freebuff-local-project?style=for-the-badge)
+![Commit activity](https://img.shields.io/github/commit-activity/m/rasperrypy/freebuff-local-project?style=for-the-badge)
+![Languages](https://img.shields.io/badge/languages-Rust%20%7C%20Markdown%20%7C%20TSV%20%7C%20JSON-0078d7?style=for-the-badge)
+
+</div>
+
+| Statistique | Valeur |
 | --- | --- |
-| `crates/util` | UUID, time and hex helpers (no dependencies) |
-| `crates/nbt` | NBT model, on-disk and network codec with depth/size limits |
-| `crates/compression` | zlib compression and bounded decompression |
-| `crates/crypto` | RSA-1024 key exchange, AES-128/CFB8 stream cipher, Minecraft SHA-1 server hash |
-| `crates/protocol` | 26.3 primitive types, generated packet ids (`ids.rs`), typed packets |
-| `crates/data` | Embedded 26.3 registries, recipes, advancements, tags, lookup tables |
-| `crates/auth` | Offline UUID, profile construction, session `hasJoined` verification (rustls) |
-| `crates/config` | `aether.toml` parsing, validation and defaults |
-| `crates/metrics` | Tick-time percentiles, TPS estimate and counters |
-| `crates/tick` | 20 TPS timer |
-| `crates/network` | Frame encoding/decoding, compression layer, encryption, legacy ping |
-| `crates/storage` | Gzip NBT, Anvil region reader/writer, `level.dat`, player data paths |
-| `crates/world` | Flat and multi-biome terrain generators (`worldgen.rs`), biome column helpers, network chunk/light encoder, chunk NBT |
-| `crates/server` | Connection tasks, authoritative core loop, commands, passive mob definitions, event loop, binary |
-| `tools/protocol-generator` | Regenerates `crates/protocol/src/ids.rs` from `packets.json` |
-| `tools/registry-generator` | Regenerates the TSV lookup tables from `registries.json` |
-| `tools/data-extractor` | Research-only helper that re-runs the official vanilla 26.3 data generator (needs a user-supplied server jar and Java); never used by the build or the server |
-| `tools/benchmark` | Release micro-benchmarks for chunk encoding, packets and AES |
-| `data/minecraft-26.3` | Official reports, configuration payloads, golden play packets, generated TSVs |
-| `crates/server/tests/protocol_integration.rs` | End-to-end protocol tests that launch the real server binary |
+| Lignes de code Rust | **18 894** |
+| Fichiers `.rs` | **38** |
+| Crates dans `crates/` | **14** |
+| Paquets du workspace | **19** |
+| Outils dans `tools/` | **4** |
+| Version Rust minimale | 1.85 (`edition = 2021`) |
+| Licence | MIT |
+| Protocole | 777 |
+| Data version | 5023 |
 
-## Testing and benchmarks
+---
+
+## Structure du workspace
+
+| Chemin | Contenu |
+| --- | --- |
+| `crates/util` | Helpers UUID, temps et hex (aucune dépendance) |
+| `crates/nbt` | Modèle NBT, codec disque et réseau avec limites de profondeur/taille |
+| `crates/compression` | Compression zlib et décompression bornée |
+| `crates/crypto` | Échange de clé RSA-1024, chiffrement AES-128/CFB8, hash serveur SHA-1 Minecraft |
+| `crates/protocol` | Types primitifs 26.3, ids de paquets générés (`ids.rs`), paquets typés |
+| `crates/data` | Registres 26.3 embarqués, recettes, advancements, tags, tables de correspondance |
+| `crates/auth` | UUID hors-ligne, construction de profil, vérification `hasJoined` (rustls) |
+| `crates/config` | Parsing, validation et défauts de `aether.toml` |
+| `crates/metrics` | Percentiles de temps de tick, estimation TPS et compteurs |
+| `crates/tick` | Minuteur 20 TPS |
+| `crates/network` | Encodage/décodage de trames, couche de compression, chiffrement, ping legacy |
+| `crates/storage` | NBT gzip, lecteur/écrivain de régions Anvil, `level.dat`, chemins des données joueur |
+| `crates/world` | Générateurs flat et multi-biomes (`worldgen.rs`), helpers de colonnes de biomes, encodeur réseau chunks/lumière, NBT de chunk |
+| `crates/server` | Tâches de connexion, boucle centrale autoritaire, commandes, définitions des créatures passives, boucle d'événements, binaire |
+| `tools/protocol-generator` | Régénère `crates/protocol/src/ids.rs` depuis `packets.json` |
+| `tools/registry-generator` | Régénère les tables TSV depuis `registries.json` |
+| `tools/data-extractor` | Aide de recherche qui relance le data generator vanilla 26.3 (nécessite un jar serveur fourni par l'utilisateur et Java) ; jamais utilisé par le build ou le serveur |
+| `tools/benchmark` | Micro-benchmarks release pour l'encodage de chunks, les paquets et AES |
+| `data/minecraft-26.3` | Rapports officiels, payloads de configuration, paquets de jeu de référence, TSV générés |
+| `crates/server/tests/protocol_integration.rs` | Tests de protocole bout en bout qui lancent le vrai binaire du serveur |
+
+---
+
+## Tests et benchmarks
 
 ```sh
-cargo test --workspace          # unit tests + 4 end-to-end integration tests
+cargo test --workspace          # tests unitaires + 4 tests d'intégration bout en bout
 cargo run --release -p aether-benchmark
 ```
 
-The integration tests start `aether-server` on free loopback ports with a temporary world and drive
-it with a test client implemented on `aether-network` and `aether-protocol`. They cover status and
-legacy ping, wrong protocol version refusal, offline login, configuration replay compared
-byte-for-byte with the embedded official payloads, chunk decoding (including fluid counts), chat,
-commands, permissions, tab completion, block place/break, `/stop`, persistence of blocks and
-inventory across a restart, seeded terrain chunks, `/setblock`, `/fill`, `/kill`, `/msg`, dropped-item
-pickup, respawn, chunk unloading (`ForgetLevelChunk`), multi-biome terrain chunks (valid biome ids and
-fluid counts), natural passive mob spawning, `/summon`,
-mob melee combat and drops, weather broadcast and join sync, timed weather clear, game rules,
-`keepInventory`, selectors, `/tp` with relative coordinates, access-list file contents, rules and
-weather restored across a restart, sand gravity (including sinking through water) and water spread.
+Les tests d'intégration démarrent `aether-server` sur des ports loopback libres avec un monde
+temporaire et le pilotent avec un client de test implémenté sur `aether-network` et `aether-protocol`.
+Ils couvrent le ping moderne et legacy, le refus de mauvaise version de protocole, le login hors-ligne,
+le rejeu de configuration comparé octet pour octet aux payloads officiels embarqués, le décodage de
+chunks (dont les compteurs de fluides), le chat, les commandes, les permissions, la complétion tabulaire,
+la pose/casse de blocs, `/stop`, la persistance des blocs et de l'inventaire après un redémarrage,
+les chunks de terrain avec graine, `/setblock`, `/fill`, `/kill`, `/msg`, le ramassage d'objets au sol,
+la réapparition, le déchargement de chunks (`ForgetLevelChunk`), les chunks multi-biomes (ids de biomes
+et compteurs de fluides valides), l'apparition naturelle de créatures passives, `/summon`, le combat et
+le butin des créatures, la diffusion et la synchronisation de la météo à la connexion, l'arrêt temporisé
+de la météo, les règles de jeu, `keepInventory`, les sélecteurs, `/tp` avec coordonnées relatives, le
+contenu du fichier access-list, les règles et la météo restaurées après redémarrage, la gravité du sable
+(y compris en descendant dans l'eau) et la propagation de l'eau.
 
-Benchmark results and methodology are in [BENCHMARKS.md](BENCHMARKS.md). Data sources and
-verification methodology are in [SOURCES.md](SOURCES.md). Design notes are in
-[ARCHITECTURE.md](ARCHITECTURE.md). A French quick-start guide is in [docs/fr/GUIDE_FR.md](docs/fr/GUIDE_FR.md).
+---
 
-## License
+## Documentation
 
-MIT, as declared in `Cargo.toml`; see [LICENSE](LICENSE).
+| Document | Sujet |
+| --- | --- |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Notes de conception |
+| [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | État détaillé des fonctionnalités |
+| [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | Limites connues |
+| [ROADMAP.md](ROADMAP.md) | Feuille de route |
+| [BENCHMARKS.md](BENCHMARKS.md) | Résultats et méthodologie des benchmarks |
+| [SOURCES.md](SOURCES.md) | Sources de données et méthodologie de vérification |
+| [docs/fr/GUIDE_FR.md](docs/fr/GUIDE_FR.md) | Guide de démarrage rapide en français |
+
+---
+
+## Licence
+
+MIT, comme déclaré dans `Cargo.toml` ; voir [LICENSE](LICENSE).
