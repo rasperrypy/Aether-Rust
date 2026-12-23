@@ -1,28 +1,20 @@
-//! Vanilla-style overworld generator for `level_type = "default"`.
+//! Overworld generator for `level_type = "default"`.
 //!
-//! The generator replaces the earlier plains-only noise hills with a
-//! multi-biome overworld modelled on vanilla 26.3:
+//! Step 1 of the native vanilla 26.3 port provides the base terrain, biome
+//! cells and aquifers through `crate::vanilla::chunk::generate_base_chunk`:
+//! Xoroshiro128++ RNG, Perlin/Smeared/Blended noise, the full overworld
+//! density-function router from the official 26.3 data, multi-noise biome
+//! lookup over the 56 overworld biomes and `NoiseBasedAquifer`. Reference
+//! tests compare the result bit for bit / block for block with the official
+//! 26.3 server jar for seed 12345 (`vanilla::chunk`).
 //!
-//! - climate fields (continentalness, erosion, temperature, humidity,
-//!   weirdness and rivers) select from 44 overworld biomes;
-//! - terrain height follows continental shelves, coastal plains, rolling
-//!   hills, windswept mountains and snowy peaks, with sea level at y = 63;
-//! - columns have biome-aware surface layers (grass and dirt, sand and
-//!   sandstone, red sand and terracotta bands, snow, gravel, stone, mycelium,
-//!   clay and podzol) over stone with deepslate below y = 0 and bedrock at
-//!   y = -64;
-//! - cell-interpolated 3D noise carves cheese caves and spaghetti tunnels,
-//!   with lava below y = -54 and water in caves under oceans;
-//! - ores use vanilla-like vein counts, sizes and triangular height
-//!   distributions, with deepslate variants below y = 0 and emerald ore only
-//!   in mountains;
-//! - trees, giant mushrooms, cacti, flowers, grass, ferns, dead bushes,
-//!   seagrass and ice are placed per biome.
-//!
-//! This is not Mojang's noise router: the climate and density noises are
-//! Aether's own Perlin fields, so a seed does not produce the same blocks as
-//! vanilla. Vanilla's worldgen data was consulted for biome layout, heights,
-//! strata, ore bands and vegetation. See `KNOWN_LIMITATIONS.md`.
+//! On top of that vanilla base, Aether still applies its own approximations:
+//! biome surface layers (grass and dirt, sand and sandstone, red sand and
+//! terracotta bands, snow, gravel, stone, mycelium, clay, podzol) over stone
+//! with deepslate below y = 0, bedrock at y = -64, vanilla-like ore veins and
+//! stone blobs, trees, giant mushrooms, cacti, flowers, grass, ferns, dead
+//! bushes, seagrass and ice. Vanilla surface rules, features, structures and
+//! carvers are not ported yet. See `KNOWN_LIMITATIONS.md` and `ROADMAP.md`.
 
 use aether_data as data;
 

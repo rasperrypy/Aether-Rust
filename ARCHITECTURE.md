@@ -201,19 +201,26 @@ These were established from official reports and live captures (see `SOURCES.md`
 
 The flat chunk packet for chunk `(0, 0)` and `(-1, -1)` is byte-identical to the vanilla 26.3
 captures (`aether-world` test `flat_chunk_packet_matches_vanilla_capture`). The `default`
-`level_type` is implemented in `crates/world/src/worldgen.rs`: climate noises (continentalness,
-erosion, temperature, humidity, weirdness, rivers) select 44 overworld biomes per column; a
-height field (about y = 20..220) builds biome surface layers over stone with deepslate below
-y = 0 and bedrock at y = -64; cell-interpolated 3D noise carves cheese caves and spaghetti
-tunnels (lava below y = -54, water in caves under oceans); ores follow vanilla-like vein
-counts, sizes and triangular height bands with deepslate variants below y = 0; trees, giant
-mushrooms, cacti, flowers, grass, ferns, dead bushes, seagrass and ice are placed per biome.
-Biomes are kept per 4×4×4 cell (`Chunk::biomes`, 64 cells per section), sent in the section
-biome containers (single value when uniform, otherwise palette plus packed indices) and stored
-in Anvil NBT as `biomes` palette and data. Heightmaps come from the real top non-air block and
-light is computed per chunk (sky and block light) with the dynamic lighting engine. This
-generator is not Mojang's noise router, so seeds do not match vanilla. The flat path keeps the
-exact captured light bytes and plains biome until its first block change.
+`level_type` uses the native vanilla 26.3 base in `crates/world/src/vanilla/`: official
+overworld worldgen JSON (`density_function`, `noise`, `noise_settings/overworld.json`) and the
+extracted multi-noise biome parameter list are embedded at build time with `include_str!` and
+parsed with `serde_json`; `Worldgen` compiles the density router and creates the vanilla
+Xoroshiro128++, Perlin/Smeared/Blended noise, climate sampler (56 overworld biomes with the
+Climate R-tree) and `NoiseBasedAquifer`. Per seed the cache builds one `Worldgen`;
+`vanilla::chunk::generate_base_chunk` returns solid/air/water/lava blocks and quart biome
+cells, checked against official 26.3 server jar fixtures (1,005 biome points and 3 full chunks
+block for block and cell for cell, see `vanilla::biome` and `vanilla::chunk` tests).
+`crates/world/src/worldgen.rs` then applies Aether's approximate layers on top: biome surface
+layers (grass, dirt, sand, sandstone, red sand/terracotta, snow, gravel, clay, mycelium,
+podzol, stone) over deepslate below y = 0, bedrock at y = -64 and rough layers above, ore veins
+and stone blobs, trees (including pale oak), giant mushrooms, cacti, flowers, ferns, dead
+bushes, seagrass and frozen-ocean ice. Vanilla surface material rules, features, structures,
+carvers and decoration are not ported yet. Biomes are kept per 4×4×4 cell (`Chunk::biomes`, 64
+cells per section), sent in the section biome containers (single value when uniform, otherwise
+palette plus packed indices) and stored in Anvil NBT as `biomes` palette and data. Heightmaps
+come from the real top non-air block and light is computed per chunk (sky and block light)
+with the dynamic lighting engine. The flat path keeps the exact captured light bytes and
+plains biome until its first block change.
 
 ## Data embedding
 

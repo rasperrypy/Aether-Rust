@@ -17,30 +17,29 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
 
 - Two generators exist, selected by `level_type`:
   - `flat`: bedrock y = -64, dirt at -63 and -62, grass block at -61, air above, plains biome.
-  - `default`: a multi-biome overworld modelled on vanilla 26.3. Climate fields (continentalness,
-    erosion, temperature, humidity, weirdness and rivers) select 44 overworld biomes: oceans
-    (cold, frozen, lukewarm, warm and deep variants), beaches, stony shore, rivers, plains,
-    sunflower plains, forests, taiga, snowy lands, ice spikes, desert, savanna, badlands,
-    jungles, swamp, cherry grove, meadow, mushroom fields, windswept hills/forest, grove, snowy
-    slopes and frozen/jagged/stony peaks. Height follows continental shelves, coastal plains,
-    rolling hills and mountains (about y = 20..220) with sea level 63. Columns have biome surface
-    layers (grass, sand, red sand with terracotta bands, snow, gravel, stone, mycelium, clay,
-    podzol) over stone with deepslate below y = 0 and bedrock at y = -64. Cell-interpolated 3D
-    noise carves cheese caves and spaghetti tunnels, with lava below y = -54 and water in caves
-    under oceans. Ores follow vanilla-like vein counts, sizes and triangular height ranges (coal,
-    iron, copper, gold, redstone, lapis, diamond, and emerald in mountains) with deepslate
-    variants below y = 0, plus stone blobs (andesite, diorite, granite, tuff, dirt, gravel).
-    Trees (oak, birch, spruce, dark oak, acacia, jungle, cherry, swamp oak), giant mushrooms,
-    cacti, flowers, grass, ferns, dead bushes, seagrass and ice on frozen water are placed per
-    biome.
+  - `default`: step 1 of the native vanilla 26.3 port is implemented in
+    `crates/world/src/vanilla/`: the official overworld noise settings, density-function JSON,
+    noise JSON and multi-noise biome parameter list are embedded, and the Rust code reproduces
+    the vanilla Xoroshiro128++ RNG, Perlin/Smeared/Blended noise, full density router (splines,
+    shifted noises, old blended noise, `FindTopSurface`, ...), climate sampling, 56-biome
+    multi-noise lookup with the vanilla R-tree and `NoiseBasedAquifer` (water level 63, lava
+    level -54, flooded caves, lava aquifers and aquifer barriers). For seed 12345 the base
+    terrain blocks and quart biome cells match the official 26.3 server jar on 3 reference
+    chunks (ocean, land/plains/savanna/deep_dark/dripstone, peaks with lava) and 1,005 biome
+    reference points match exactly; the volume density field also matches to the bit. This is
+    only the base: Aether still applies its own approximate layers on top (biome surface
+    layers of grass, dirt, sand, sandstone, red sand/terracotta, snow, gravel, clay, mycelium,
+    podzol, stone; deepslate below y = 0; bedrock bottom/rough layers; vanilla-like ore veins
+    and stone blobs; trees including pale oak, giant mushrooms, cacti, flowers, grass, ferns,
+    dead bushes, seagrass and frozen-ocean ice). Vanilla surface material rules, features,
+    structures, carvers, decoration and exact ore distribution are **not** ported yet, so a
+    seed still does not produce a fully vanilla world: only the base terrain, biome placement,
+    caves and aquifers are vanilla-exact.
 - Biome ids are stored per 4×4×4 cell (64 cells per section), sent in the chunk biome
-  containers and saved in Anvil NBT. The generator is deterministic per seed, but it is **not**
-  Mojang's noise router and not a full vanilla worldgen port: climate and density fields are
-  Aether's own Perlin noise, terrain is a height field plus noise caves (no vanilla
-  density-function splines or beardifier), aquifers are approximated by cave water under oceans
-  (no local water tables), trees and plants are clipped to their own chunk, and there are no
-  ravines, carvers, structures, villages, ocean monuments or biome-specific mob spawns. Seeds
-  therefore do not produce the same world as vanilla.
+  containers and saved in Anvil NBT. Biome cells come from the vanilla climate volume for the
+  chunk. Trees and plants are clipped to their own chunk (they do not cross chunk borders),
+  and there are no vanilla features, structures, villages, ocean monuments, carvers or
+  biome-specific mob spawns.
 - The nether and the end do not exist. Only `minecraft:overworld` is playable; no portals or
   dimension travel.
 - Lighting is computed per chunk and dynamic but simplified: sky light (straight down columns,
@@ -53,8 +52,8 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
   scratch and broadcasts `LightUpdate` packets; there is no incremental light engine, no smooth
   lighting, light does not block mob spawning from other light sources through glass rules, and
   the flat generator keeps the byte-identical vanilla light layout until its first block change.
-- World height is the standard 26.3 range (-64 to 319); the default generator fills terrain up to
-  about y = 240 with trees, and higher sections are air.
+- World height is the standard 26.3 range (-64 to 319); the default generator uses the vanilla
+  density field inside that range and Aether trees/plants add a few blocks above the ground.
 
 ## Blocks and simulation
 

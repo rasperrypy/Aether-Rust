@@ -27,13 +27,26 @@ and from live captures, not from memory. This file records what was used and how
   sulfur_cube_archetype, dimension_type, damage_type, banner_pattern, enchantment, jukebox_song,
   instrument, test_environment, test_instance, dialog, world_clock, timeline,
   decorated_pot_pattern, block_transformer, worldgen/block_state_provider.
-- **Worldgen reference data (research only, not embedded)**: the official 26.3 server jar
-  (SHA-1 `33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c`) contains the overworld noise settings
-  (`min_y = -64`, `height = 384`, `sea_level = 63`), the biome list, material rules and the
-  ore/vegetation layout. The default generator in `crates/world/src/worldgen.rs` uses these as a
-  reference for its biome set, height bands, strata, ore distribution and vegetation, but is an
-  independent Perlin-noise implementation and not a port of the vanilla density functions; no
-  extracted vanilla worldgen JSON is shipped in the repository.
+- **Vanilla 26.3 overworld worldgen data (embedded, official)**: extracted from the official 26.3
+  server jar (SHA-1 `33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c`) into
+  `data/minecraft-26.3/worldgen/` and embedded at build time with `include_str!`:
+  `noise_settings/overworld.json`, the density-function JSON files needed by the overworld router
+  (`density_function/overworld/**`, including `caves/*` and `ore_vein/*`, plus `shift_x`,
+  `shift_z`, `y`), 62 `noise/*.json` files, and `biome_parameters.tsv` (7,594 multi-noise biome
+  entries: biome name, 6 min/max parameter pairs, offset; extracted from
+  `multi_noise_biome_source_parameter_list/overworld`). The Rust code in
+  `crates/world/src/vanilla/` reproduces the vanilla RNG, noise stacks, density-function graph,
+  climate sampler, biome R-tree and `NoiseBasedAquifer`; no Java code is part of the build or
+  runtime.
+- **Vanilla worldgen reference fixtures** (`data/minecraft-26.3/worldgen/biome_reference.tsv`,
+  `chunk_reference.txt`): generated locally during research with a small Java oracle harness
+  that calls the official 26.3 server jar's own `RandomState`, `Climate.Sampler`,
+  `Climate.ParameterList`, `NoiseChunk`/final density sampler and `NoiseBasedAquifer` on seed
+  12345 (the harness is not shipped and is not used by the build). `biome_reference.tsv` holds
+  1,005 climate target points and biome names; `chunk_reference.txt` holds run-length encoded
+  solid/air/water/lava block states for all 98,304 blocks and biome cells for chunks `(0,0)`,
+  `(-60,-12)` and `(-28,-36)`, plus a few scalar router/noise/RNG vectors in the tests. The
+  `vanilla::*` tests compare against these fixtures.
 - **Other configuration and play payloads** (`data/minecraft-26.3/payloads/`):
   `update_tags.bin`, `update_recipes.bin`, `recipe_book_settings.bin`, `recipe_book_add.bin`
   (without id) and `update_advancements.bin` (keeps its `85 01` id prefix, i.e. packet id 133).

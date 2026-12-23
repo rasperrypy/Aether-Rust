@@ -25,12 +25,13 @@ simplifications listed in `KNOWN_LIMITATIONS.md`; **Planned** = not implemented.
 
 ## Phase 4 — World and gameplay expansion (Current, Done with simplifications)
 
-- Multi-biome overworld generator modelled on vanilla 26.3: 44 biomes from climate fields
-  (oceans, rivers, beaches, plains, forests, taiga, snowy lands, desert, savanna, badlands,
-  jungles, swamp, cherry grove, meadow, mushroom fields, mountains and peaks), biome surface
-  layers with deepslate below y = 0, noise caves with lava below y = -54, ore bands with
-  deepslate variants, stone blobs, biome trees (oak, birch, spruce, dark oak, acacia, jungle,
-  cherry, swamp oak), giant mushrooms, cactus, flowers, ferns, dead bushes, seagrass and ice.
+- Overworld generator step 1 of the native vanilla 26.3 port: base terrain, biome cells and
+  aquifers come from the official 26.3 worldgen data (RNG, Perlin/Smeared/Blended noise, full
+  density router, 56 multi-noise biomes and `NoiseBasedAquifer`), tested against official
+  server jar fixtures (1,005 biome points and 3 chunks block for block); Aether adds approximate
+  surface layers with deepslate below y = 0, bedrock, ore bands with deepslate variants, stone
+  blobs, trees (oak, birch, spruce, dark oak, acacia, jungle, cherry, swamp oak, pale oak),
+  giant mushrooms, cactus, flowers, ferns, dead bushes, seagrass and frozen-ocean ice.
 - Passive mobs (cow, pig, sheep, chicken, rabbit): natural spawning near players (config and
   gamerule gated), wandering AI, melee combat, drops, join visibility.
 - Gravity blocks (sand, red sand, gravel, concrete powder), simplified water flow, plant support.
@@ -74,9 +75,13 @@ simplifications listed in `KNOWN_LIMITATIONS.md`; **Planned** = not implemented.
    priming; explosions deal player damage but have no packet, particles or sound). No comparators,
    observers, pistons, hoppers, dispensers, droppers, note blocks, rails, target blocks or copper
    bulbs. Pending timers (buttons, repeater delays, TNT fuses) are saved in `level.dat`.
-6. **More worldgen and dimensions**: structures, ravines and full aquifers, full vanilla
-   noise-router parity so seeds match vanilla, nether and end with dimension switching. —
-   **Planned**.
+6. **More worldgen and dimensions** — **Partial**: step 1 of vanilla worldgen is done in
+   `crates/world/src/vanilla/` (Xoroshiro128++, Perlin/Smeared/Blended noise, full overworld
+   density-function router, climate sampling, 56-biome multi-noise lookup with the vanilla
+   R-tree, noise aquifers with water/lava levels and flooded caves), with tests against the
+   official 26.3 server jar. The default generator now uses this vanilla base terrain and biome
+   cells. Remaining: vanilla surface material rules, features/decoration, structures, carvers,
+   full block-for-block world parity, nether and end with dimension switching.
 7. **Operations and scale** — **Partial**: encoded chunk packet cache (validated per chunk block/
    light version and block entity version), chunk batch flow control (`ChunkBatchReceived`
    chunks per tick, at most four unacknowledged batches, timeout for clients that never answer),

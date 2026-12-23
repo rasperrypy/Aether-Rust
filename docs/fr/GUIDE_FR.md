@@ -12,9 +12,9 @@ Paper, Spigot ou Fabric.
   mauvaises versions de protocole, connexion hors-ligne (`OfflinePlayer:<pseudo>`), compression
   zlib, rejeu complet de la configuration 26.3 (32 registres officiels, tags, recettes,
   advancements, arbre de commandes), entrée en jeu, monde superflat ou monde multi-biomes
-  (`level_type = "default"` : 44 biomes selon des champs climatiques, océans, plages, rivières,
-  montagnes, surfaces par biome, deepslate sous y = 0, grottes et lave, minerais par bandes,
-  arbres et plantes par biome, glace), placement et casse de blocs, chute des blocs de gravité (sable, gravier,
+  (`level_type = "default"` : base vanilla 26.3 native pour le relief, les 56 biomes et les
+  aquifères, puis surfaces par biome, deepslate sous y = 0, minerais par bandes, arbres et
+  plantes par biome, glace), placement et casse de blocs, chute des blocs de gravité (sable, gravier,
   béton en poudre), lumière dynamique (ciel et blocs : torches, lave, glowstone, lampes, ...),
   eau et lave simplifiées (écoulement 7/3 blocs, assèchement, source infinie, obsidienne/cobblestone/
   pierre au contact eau-lave), redstone et mécanismes simplifiés (fil de redstone, levier, torche,
@@ -39,7 +39,7 @@ Paper, Spigot ou Fabric.
   vérification `hasJoined` via HTTPS). Testé uniquement par tests unitaires.
 - **Non implémenté ou très simplifié** : reproduction/apprivoisement, variantes et équipement
   des créatures, pathfinding et knockback, nether/end, structures, ravines, aquifères complets,
-  génération identique à la vanilla pour une même graine, blocs fonctionnels au-delà de
+  génération vanilla complète (surfaces, features et structures vanilla restent à porter), blocs fonctionnels au-delà de
   coffre/fourneau/établi (panneaux, hoppers, dispensateurs, ...), physique et collisions
   complètes des joueurs, armure/effets, composants d'objet, coffres doubles, recettes spéciales
   et autres stations (fumoir, souffleur, tailleur de pierre, table de forge), drag dans les
@@ -132,10 +132,15 @@ authentification et commandes RCON, et endpoint HTTP `/metrics`.
 
 ## Limites principales
 
-- Deux générateurs (`flat` ou `default`). `default` est un Overworld à 44 biomes inspiré de la
-  vanilla 26.3 (climats, océans, plages, rivières, montagnes, surfaces par biome, deepslate sous
-  y = 0, grottes avec lave, minerais par bandes, arbres et plantes par biome). Ce n'est pas le
-  noise router de Mojang : une même graine ne donne pas le même monde que la vanilla. Pas de
+- Deux générateurs (`flat` ou `default`). Pour `default`, l'étape 1 du portage vanilla 26.3 est
+  en place : terrain de base (routeur de densité, bruit, splines), 56 biomes multi-bruit et
+  aquifères à eau/lave sont calculés nativement à partir des données officielles 26.3 et
+  comparés bloc par bloc et cellule de biome par cellule de biome au jar serveur officiel
+  (graine 12345, 1 005 points de référence de biomes, 3 chunks complets). Les couches Aether
+  restent approximatives par-dessus : surfaces par biome, deepslate sous y = 0, minerais par
+  bandes, arbres et plantes par biome, glace. Les règles de surface, features et structures
+  vanilla ne sont pas encore portées : une même graine ne donne donc pas encore un monde
+  entièrement identique à la vanilla. Pas de
   structures, de ravines, d'aquifères complets ni de nether/end ; arbres et plantes sont limités
   à leur chunk.
 - Lumière dynamique simplifiée : lumière du ciel et des blocs calculée par chunk, blocs

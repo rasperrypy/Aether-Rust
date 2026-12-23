@@ -30,7 +30,7 @@ Mesures Aether Server (Rust), binaire release, Windows x64, 23/12/2026. Le proje
 ## ✨ Features
 
 * **Protocole 26.3 natif :** ping, login hors-ligne, compression zlib, 32 registres identiques à vanilla.
-* **Entrée en jeu complète :** chunks, lumière, météo, bordure, 44 biomes et superflat.
+* **Entrée en jeu complète :** chunks, lumière, météo, bordure, 56 biomes et superflat.
 * **Gameplay :** pose et casse de blocs, gravité du sable, eau et lave simplifiées, lumière dynamique (ciel et blocs), coffres, fourneaux et artisanat 2×2/3×3 avec recettes officielles 26.3, créatures passives et hostiles (zombie, squelette, creeper, araignée), survie, PvP, redstone et mécanismes simplifiés (fils, levier, torche, bloc, lampe, répéteurs, boutons, plaques de pression, portes, trappes, portails, TNT).
 * **Administration :** console (`stop`, `save`, `list`, `metrics`, `say`, `reload`), serveur RCON Source optionnel, métriques Prometheus HTTP optionnelles sur `/metrics`, rechargement à chaud de la configuration (`reload`).
 * **Persistance :** Anvil (blocs, entités de bloc, créatures et objets au sol), `level.dat`, données joueur et `access.json`.
