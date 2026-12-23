@@ -769,6 +769,8 @@ struct Blocks {
     jungle_leaves: u16,
     cherry_log: u16,
     cherry_leaves: u16,
+    pale_oak_log: u16,
+    pale_oak_leaves: u16,
     cactus: u16,
     dead_bush: u16,
     red_mushroom_block: u16,
@@ -831,6 +833,8 @@ impl Blocks {
             jungle_leaves: b("minecraft:jungle_leaves"),
             cherry_log: b("minecraft:cherry_log"),
             cherry_leaves: b("minecraft:cherry_leaves"),
+            pale_oak_log: b("minecraft:pale_oak_log"),
+            pale_oak_leaves: b("minecraft:pale_oak_leaves"),
             cactus: b("minecraft:cactus"),
             dead_bush: b("minecraft:dead_bush"),
             red_mushroom_block: b("minecraft:red_mushroom_block"),
@@ -873,11 +877,11 @@ enum Surface {
 fn surface_for(biome: Biome, temp: f64, seed: i64, wx: i32, wz: i32) -> Surface {
     use Biome::*;
     match biome {
-        Ocean | DeepOcean | ColdOcean | DeepColdOcean | LukewarmOcean | DeepLukewarmOcean | WarmOcean | FrozenOcean => {
+        Ocean | DeepOcean | ColdOcean | DeepColdOcean | LukewarmOcean | DeepLukewarmOcean | WarmOcean | FrozenOcean | DeepFrozenOcean => {
             let roll = hash2d(wx, wz, seed ^ 0x5a4d) % 100;
             match biome {
                 WarmOcean | LukewarmOcean | DeepLukewarmOcean => Surface::Sand,
-                FrozenOcean | DeepColdOcean | ColdOcean => {
+                FrozenOcean | DeepFrozenOcean | DeepColdOcean | ColdOcean => {
                     if roll < 22 {
                         Surface::Clay
                     } else {
@@ -917,7 +921,8 @@ fn surface_for(biome: Biome, temp: f64, seed: i64, wx: i32, wz: i32) -> Surface 
         Grove | SnowySlopes | FrozenPeaks | JaggedPeaks => Surface::SnowStone,
         StonyPeaks => Surface::Stone,
         MushroomFields => Surface::Mycelium,
-        Taiga => {
+        DeepDark | DripstoneCaves | LushCaves | SulfurCaves => Surface::Stone,
+        Taiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga => {
             if hash2d(wx, wz, seed ^ 0x00b0_d20d) % 100 < 22 {
                 Surface::Podzol
             } else {
@@ -934,6 +939,56 @@ fn surface_for(biome: Biome, temp: f64, seed: i64, wx: i32, wz: i32) -> Surface 
     }
 }
 
+fn surface_block(surface: Surface, depth: i32, y: i32, band_offset: i32, b: &Blocks) -> Option<u16> {
+    match surface {
+        Surface::Grass => match depth {
+            0 => Some(b.grass),
+            1..=3 => Some(b.dirt),
+            _ => None,
+        },
+        Surface::Podzol => match depth {
+            0 => Some(b.podzol),
+            1..=3 => Some(b.dirt),
+            _ => None,
+        },
+        Surface::Mycelium => match depth {
+            0 => Some(b.mycelium),
+            1..=3 => Some(b.dirt),
+            _ => None,
+        },
+        Surface::Sand => match depth {
+            0..=2 => Some(b.sand),
+            3..=5 => Some(b.sandstone),
+            _ => None,
+        },
+        Surface::SnowSand => match depth {
+            0 => Some(b.snow_block),
+            1..=2 => Some(b.sand),
+            3..=4 => Some(b.sandstone),
+            _ => None,
+        },
+        Surface::Badlands => {
+            if depth <= 1 {
+                Some(b.red_sand)
+            } else if depth <= 20 {
+                let band = (y.div_euclid(3) + band_offset).rem_euclid(b.terracotta.len() as i32) as usize;
+                Some(b.terracotta[band])
+            } else {
+                None
+            }
+        }
+        Surface::Gravel => (depth <= 2).then_some(b.gravel),
+        Surface::Clay => (depth <= 2).then_some(b.clay),
+        Surface::SnowDirt => match depth {
+            0 => Some(b.snow_block),
+            1..=3 => Some(b.dirt),
+            _ => None,
+        },
+        Surface::SnowStone => (depth == 0).then_some(b.snow_block),
+        Surface::Stone => (depth <= 1).then_some(b.stone),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Chunk generation
 // ---------------------------------------------------------------------------
@@ -946,6 +1001,7 @@ struct Gen {
     blocks: Vec<u16>,
     columns: Vec<ColumnInfo>,
     biomes: Vec<u16>,
+    wg: std::sync::Arc<vanilla::density::Worldgen>,
 }
 
 fn local_index(xx: i32, y: i32, zz: i32) -> Option<usize> {
@@ -954,6 +1010,8 @@ fn local_index(xx: i32, y: i32, zz: i32) -> Option<usize> {
 }
 
 pub fn generate_chunk(cx: i32, cz: i32, ids: &KnownIds, seed: i64) -> Chunk {
+    let wg = vanilla::worldgen_for_seed(seed);
+    let base = vanilla::chunk::generate_base_chunk(&wg, cx, cz);
     let mut gen = Gen {
         seed,
         cx,
@@ -965,10 +1023,10 @@ pub fn generate_chunk(cx: i32, cz: i32, ids: &KnownIds, seed: i64) -> Chunk {
             256
         ],
         biomes: vec![data::biome_id("minecraft:plains").unwrap_or(41) as u16; SECTIONS * 64],
+        wg,
     };
-    gen.build_columns();
-    gen.fill_biomes();
-    gen.carve_caves();
+    gen.load_base(base);
+    gen.apply_surface();
     gen.place_ores();
     gen.place_features();
     Chunk {
@@ -1018,238 +1076,98 @@ impl Gen {
         }
     }
 
-    fn build_columns(&mut self) {
-        let mut cols = Vec::with_capacity(256);
+    /// Loads the vanilla 26.3 base terrain (density router + aquifer) and its
+    /// biome cells, then records the top solid block and surface biome of
+    /// every column for surface rules, ores and features.
+    fn load_base(&mut self, base: vanilla::chunk::BaseChunk) {
+        use vanilla::aquifer::AquiferBlock;
         for zz in 0..16i32 {
             for xx in 0..16i32 {
-                let wx = self.cx * 16 + xx;
-                let wz = self.cz * 16 + zz;
-                cols.push(column_info(self.seed, wx, wz));
-            }
-        }
-        self.columns = cols;
-        for zz in 0..16i32 {
-            for xx in 0..16i32 {
-                let col = self.columns[(zz * 16 + xx) as usize];
-                let wx = self.cx * 16 + xx;
-                let wz = self.cz * 16 + zz;
-                self.fill_column(xx, zz, wx, wz, col);
-            }
-        }
-    }
-
-    fn fill_column(&mut self, xx: i32, zz: i32, wx: i32, wz: i32, col: ColumnInfo) {
-        let h = col.height;
-        let surface = surface_for(col.biome, col.temperature, self.seed, wx, wz);
-        // Bedrock: always at -64, random extra layers just above.
-        self.set(xx, MIN_Y, zz, self.b.bedrock);
-        for y in (MIN_Y + 1)..=(MIN_Y + 4) {
-            let odds = 1u32 << (y - MIN_Y);
-            if hash3d(wx, y, wz, self.seed ^ 0x00bed_0c4) % odds == 0 {
-                self.set(xx, y, zz, self.b.bedrock);
-            }
-        }
-        let band_offset = (hash2d(wx >> 3, wz >> 3, self.seed ^ 0x00ba_d5) % 5) as i32;
-        for y in (MIN_Y + 1)..=h {
-            let depth = h - y;
-            let state = match surface {
-                Surface::Grass => {
-                    if depth == 0 {
-                        self.b.grass
-                    } else if depth <= 3 {
-                        self.b.dirt
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-                Surface::Podzol => {
-                    if depth == 0 {
-                        self.b.podzol
-                    } else if depth <= 3 {
-                        self.b.dirt
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-                Surface::Mycelium => {
-                    if depth == 0 {
-                        self.b.mycelium
-                    } else if depth <= 3 {
-                        self.b.dirt
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-                Surface::Sand => {
-                    if depth <= 2 {
-                        self.b.sand
-                    } else if depth <= 5 {
-                        self.b.sandstone
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-                Surface::SnowSand => {
-                    if depth == 0 {
-                        self.b.snow_block
-                    } else if depth <= 2 {
-                        self.b.sand
-                    } else if depth <= 4 {
-                        self.b.sandstone
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-                Surface::Badlands => {
-                    if depth <= 1 {
-                        self.b.red_sand
-                    } else if depth <= 20 {
-                        let band = (y.div_euclid(3) + band_offset).rem_euclid(self.b.terracotta.len() as i32) as usize;
-                        self.b.terracotta[band]
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-                Surface::Gravel => {
-                    if depth <= 2 {
-                        self.b.gravel
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-                Surface::Clay => {
-                    if depth <= 2 {
-                        self.b.clay
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-                Surface::SnowDirt => {
-                    if depth == 0 {
-                        self.b.snow_block
-                    } else if depth <= 3 {
-                        self.b.dirt
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-                Surface::SnowStone => {
-                    if depth == 0 {
-                        self.b.snow_block
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-                Surface::Stone => {
-                    if depth <= 1 {
-                        self.b.stone
-                    } else {
-                        self.base_stone(y)
-                    }
-                }
-            };
-            self.set(xx, y, zz, state);
-        }
-        if h < SEA_LEVEL {
-            for y in (h + 1)..=SEA_LEVEL {
-                self.set(xx, y, zz, self.b.water);
-            }
-            if matches!(col.biome, Biome::FrozenOcean | Biome::FrozenRiver) {
-                self.set(xx, SEA_LEVEL, zz, self.b.ice);
-            }
-        }
-    }
-
-    /// Stores the biome of each 4×4 column in every 4×4×4 section cell.
-    fn fill_biomes(&mut self) {
-        for section in 0..SECTIONS {
-            for y4 in 0..4i32 {
-                for z4 in 0..4i32 {
-                    for x4 in 0..4i32 {
-                        let xx = x4 * 4 + 2;
-                        let zz = z4 * 4 + 2;
-                        let biome = self.columns[(zz * 16 + xx) as usize].biome.id();
-                        let idx = section * 64 + (y4 * 16 + z4 * 4 + x4) as usize;
-                        self.biomes[idx] = biome;
-                    }
-                }
-            }
-        }
-    }
-
-    fn cave_sample(&self, wx: i32, y: i32, wz: i32) -> [f64; 3] {
-        let x = wx as f64;
-        let yy = y as f64;
-        let z = wz as f64;
-        let cheese = perlin3(x / 78.0, yy / 42.0, z / 78.0, self.seed ^ 0x00ca_7e11) * 1.5;
-        let a = perlin3(x / 42.0 + 13.0, yy / 28.0, z / 42.0 - 7.0, self.seed ^ 0x00a1_7a11);
-        let b = perlin3(x / 42.0 - 5.0, yy / 28.0 + 9.0, z / 42.0 + 11.0, self.seed ^ 0x00b2_7b22);
-        [cheese, a, b]
-    }
-
-    fn carve_caves(&mut self) {
-        // 5×5 grid of 4-block cells horizontally and 8-block cells vertically.
-        let n = 5usize;
-        let grid = |ix: usize, iz: usize, iy: usize| -> [f64; 3] {
-            let wx = self.cx * 16 + ix as i32 * 4;
-            let wz = self.cz * 16 + iz as i32 * 4;
-            let y = CAVE_Y0 + iy as i32 * CAVE_STEP_Y;
-            self.cave_sample(wx, y, wz)
-        };
-        let mut values: Vec<[f64; 3]> = Vec::with_capacity(n * n * CAVE_Y_LEVELS);
-        for iz in 0..n {
-            for ix in 0..n {
-                for iy in 0..CAVE_Y_LEVELS {
-                    values.push(grid(ix, iz, iy));
-                }
-            }
-        }
-        let at = |ix: usize, iz: usize, iy: usize| values[(iz * n + ix) * CAVE_Y_LEVELS + iy];
-
-        for zz in 0..16i32 {
-            for xx in 0..16i32 {
-                let col = self.col(xx, zz);
-                let top = (col.height - 5).min(CAVE_MAX_Y);
-                let wet_column = col.height < SEA_LEVEL;
-                let ix = (xx >> 2) as usize;
-                let iz = (zz >> 2) as usize;
-                let fx = (xx & 3) as f64 / 4.0;
-                let fz = (zz & 3) as f64 / 4.0;
-                for y in ((MIN_Y + 4)..=top).rev() {
-                    let Some(idx) = local_index(xx, y, zz) else { continue };
-                    let state = self.blocks[idx];
-                    if state != self.b.stone && state != self.b.deepslate {
-                        continue;
-                    }
-                    let gy = (y - CAVE_Y0) as f64 / CAVE_STEP_Y as f64;
-                    let iy = gy.floor() as usize;
-                    if iy + 1 >= CAVE_Y_LEVELS {
-                        continue;
-                    }
-                    let fy = gy - iy as f64;
-                    let mut c = [0.0f64; 3];
-                    for (k, slot) in c.iter_mut().enumerate() {
-                        let x00 = lerp(at(ix, iz, iy)[k], at(ix + 1, iz, iy)[k], fx);
-                        let x10 = lerp(at(ix, iz + 1, iy)[k], at(ix + 1, iz + 1, iy)[k], fx);
-                        let x01 = lerp(at(ix, iz, iy + 1)[k], at(ix + 1, iz, iy + 1)[k], fx);
-                        let x11 = lerp(at(ix, iz + 1, iy + 1)[k], at(ix + 1, iz + 1, iy + 1)[k], fx);
-                        let y0 = lerp(x00, x10, fz);
-                        let y1 = lerp(x01, x11, fz);
-                        *slot = lerp(y0, y1, fy);
-                    }
-                    let cheese = c[0] > 0.46;
-                    let tunnel = c[1] * c[1] + c[2] * c[2] < 0.0075;
-                    if !cheese && !tunnel {
-                        continue;
-                    }
-                    let fill = if y <= -54 {
-                        self.b.lava
-                    } else if wet_column {
-                        self.b.water
-                    } else {
-                        self.b.air
+                let column = (zz * 16 + xx) as usize;
+                let base_offset = column * 384;
+                let mut top_solid = MIN_Y - 1;
+                for y in 0..384usize {
+                    let by = MIN_Y + y as i32;
+                    let state = base.blocks[base_offset + y];
+                    let block = match state {
+                        AquiferBlock::Solid => {
+                            top_solid = by;
+                            if by <= 0 { self.b.deepslate } else { self.b.stone }
+                        }
+                        AquiferBlock::Air => self.b.air,
+                        AquiferBlock::Water => self.b.water,
+                        AquiferBlock::Lava => self.b.lava,
                     };
-                    self.blocks[idx] = fill;
+                    if let Some(idx) = local_index(xx, by, zz) {
+                        self.blocks[idx] = block;
+                    }
+                }
+                let x4 = (xx >> 2) as usize;
+                let z4 = (zz >> 2) as usize;
+                let y4 = ((top_solid.max(MIN_Y) - MIN_Y) >> 2).clamp(0, 95) as usize;
+                let biome_name = base.biomes[y4 + (x4 + z4 * 4) * 96];
+                let biome = Biome::from_name(biome_name).unwrap_or(Biome::Plains);
+                self.columns[column] = ColumnInfo {
+                    height: top_solid,
+                    biome,
+                    temperature: 0.0,
+                    ruggedness: 0.5,
+                };
+            }
+        }
+        for y4 in 0..96usize {
+            let section = y4 >> 2;
+            let local_y4 = y4 & 3;
+            for z4 in 0..4usize {
+                for x4 in 0..4usize {
+                    let name = base.biomes[y4 + (x4 + z4 * 4) * 96];
+                    let id = data::biome_id(name).unwrap_or(41) as u16;
+                    self.biomes[section * 64 + local_y4 * 16 + z4 * 4 + x4] = id;
+                }
+            }
+        }
+    }
+
+    /// Applies Aether's biome surface layers on top of the vanilla base
+    /// terrain, keeping vanilla caves, aquifers and block placement intact.
+    fn apply_surface(&mut self) {
+        for zz in 0..16i32 {
+            for xx in 0..16i32 {
+                let wx = self.cx * 16 + xx;
+                let wz = self.cz * 16 + zz;
+                let col = self.col(xx, zz);
+                let h = col.height;
+                if h < MIN_Y {
+                    continue;
+                }
+                self.set(xx, MIN_Y, zz, self.b.bedrock);
+                for y in (MIN_Y + 1)..=(MIN_Y + 4) {
+                    let current = self.get(xx, y, zz);
+                    if current == self.b.stone || current == self.b.deepslate {
+                        let odds = 1u32 << (y - MIN_Y);
+                        if hash3d(wx, y, wz, self.seed ^ 0x00bed_0c4) % odds == 0 {
+                            self.set(xx, y, zz, self.b.bedrock);
+                        }
+                    }
+                }
+                let surface = surface_for(col.biome, col.temperature, self.seed, wx, wz);
+                let band_offset = (hash2d(wx >> 3, wz >> 3, self.seed ^ 0x00ba_d5) % 5) as i32;
+                let lowest = (h - 20).max(MIN_Y + 5);
+                for y in (lowest..=h).rev() {
+                    let current = self.get(xx, y, zz);
+                    if current != self.b.stone && current != self.b.deepslate {
+                        continue;
+                    }
+                    let depth = h - y;
+                    if let Some(state) = surface_block(surface, depth, y, band_offset, &self.b) {
+                        self.set(xx, y, zz, state);
+                    }
+                }
+                if h < SEA_LEVEL
+                    && matches!(col.biome, Biome::FrozenOcean | Biome::DeepFrozenOcean | Biome::FrozenRiver)
+                    && self.get(xx, SEA_LEVEL, zz) == self.b.water
+                {
+                    self.set(xx, SEA_LEVEL, zz, self.b.ice);
                 }
             }
         }
