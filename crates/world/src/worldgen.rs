@@ -267,117 +267,9 @@ fn hash3d(x: i32, y: i32, z: i32, seed: i64) -> u32 {
         ^ (seed as u32).wrapping_mul(0x9e37_79b9))
 }
 
-#[inline]
-fn fade(t: f64) -> f64 {
-    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
-}
-
-fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
-    if (edge1 - edge0).abs() < f64::EPSILON {
-        return if x < edge0 { 0.0 } else { 1.0 };
-    }
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-fn lerp(a: f64, b: f64, t: f64) -> f64 {
-    a + (b - a) * t
-}
-
-const GRAD2: [(f64, f64); 8] = [
-    (1.0, 0.0),
-    (-1.0, 0.0),
-    (0.0, 1.0),
-    (0.0, -1.0),
-    (0.707_106_78, 0.707_106_78),
-    (-0.707_106_78, 0.707_106_78),
-    (0.707_106_78, -0.707_106_78),
-    (-0.707_106_78, -0.707_106_78),
-];
-
-const GRAD3: [[f64; 3]; 12] = [
-    [1.0, 1.0, 0.0],
-    [-1.0, 1.0, 0.0],
-    [1.0, -1.0, 0.0],
-    [-1.0, -1.0, 0.0],
-    [1.0, 0.0, 1.0],
-    [-1.0, 0.0, 1.0],
-    [1.0, 0.0, -1.0],
-    [-1.0, 0.0, -1.0],
-    [0.0, 1.0, 1.0],
-    [0.0, -1.0, 1.0],
-    [0.0, 1.0, -1.0],
-    [0.0, -1.0, -1.0],
-];
-
-/// 2D gradient (Perlin) noise, roughly in `-1..=1`.
-fn perlin2(x: f64, z: f64, seed: i64) -> f64 {
-    let xi = x.floor() as i32;
-    let zi = z.floor() as i32;
-    let fx = x - xi as f64;
-    let fz = z - zi as f64;
-    let u = fade(fx);
-    let v = fade(fz);
-    let corner = |dx: i32, dz: i32, ox: f64, oz: f64| -> f64 {
-        let (gx, gz) = GRAD2[(hash2d(xi + dx, zi + dz, seed) & 7) as usize];
-        gx * ox + gz * oz
-    };
-    let a = lerp(corner(0, 0, fx, fz), corner(1, 0, fx - 1.0, fz), u);
-    let b = lerp(corner(0, 1, fx, fz - 1.0), corner(1, 1, fx - 1.0, fz - 1.0), u);
-    lerp(a, b, v) * 1.4142
-}
-
-fn fbm2(x: f64, z: f64, seed: i64, octaves: u32) -> f64 {
-    let mut amp = 1.0;
-    let mut freq = 1.0;
-    let mut sum = 0.0;
-    let mut norm = 0.0;
-    for octave in 0..octaves {
-        sum += perlin2(x * freq, z * freq, seed.wrapping_add(7919u64.wrapping_mul(octave as u64 + 1) as i64)) * amp;
-        norm += amp;
-        amp *= 0.5;
-        freq *= 2.0;
-    }
-    (sum / norm * 1.55).clamp(-1.0, 1.0)
-}
-
-/// 3D gradient (Perlin) noise, roughly in `-1..=1`.
-fn perlin3(x: f64, y: f64, z: f64, seed: i64) -> f64 {
-    let xi = x.floor() as i32;
-    let yi = y.floor() as i32;
-    let zi = z.floor() as i32;
-    let fx = x - xi as f64;
-    let fy = y - yi as f64;
-    let fz = z - zi as f64;
-    let u = fade(fx);
-    let v = fade(fy);
-    let w = fade(fz);
-    let corner = |dx: i32, dy: i32, dz: i32| -> f64 {
-        let g = GRAD3[(hash3d(xi + dx, yi + dy, zi + dz, seed) % 12) as usize];
-        g[0] * (fx - dx as f64) + g[1] * (fy - dy as f64) + g[2] * (fz - dz as f64)
-    };
-    let x00 = lerp(corner(0, 0, 0), corner(1, 0, 0), u);
-    let x10 = lerp(corner(0, 1, 0), corner(1, 1, 0), u);
-    let x01 = lerp(corner(0, 0, 1), corner(1, 0, 1), u);
-    let x11 = lerp(corner(0, 1, 1), corner(1, 1, 1), u);
-    let y0 = lerp(x00, x10, v);
-    let y1 = lerp(x01, x11, v);
-    lerp(y0, y1, w) * 1.15
-}
-
 // ---------------------------------------------------------------------------
 // Climate and terrain shape
 // ---------------------------------------------------------------------------
-
-#[derive(Clone, Copy)]
-struct Climate {
-    continentalness: f64,
-    erosion: f64,
-    temperature: f64,
-    humidity: f64,
-    weirdness: f64,
-    river_strength: f64,
-}
 
 #[derive(Clone, Copy)]
 pub struct ColumnInfo {
@@ -385,57 +277,6 @@ pub struct ColumnInfo {
     pub biome: Biome,
     pub temperature: f64,
     pub ruggedness: f64,
-}
-
-fn climate(seed: i64, wx: i32, wz: i32) -> Climate {
-    let x = wx as f64;
-    let z = wz as f64;
-    let continentalness = (fbm2(x / 1700.0, z / 1700.0, seed ^ 0x000c_0a51, 5) * 1.15 + 0.06).clamp(-1.0, 1.0);
-    let erosion = (fbm2(x / 1150.0, z / 1150.0, seed ^ 0x00e0_5101, 4) * 1.25).clamp(-1.0, 1.0);
-    let temperature = (fbm2(x / 2300.0, z / 2300.0, seed ^ 0x007e_3a7e, 4) * 1.4).clamp(-1.0, 1.0);
-    let humidity = (fbm2(x / 1450.0, z / 1450.0, seed ^ 0x00b0_1d17, 4) * 1.3).clamp(-1.0, 1.0);
-    let weirdness = (fbm2(x / 820.0, z / 820.0, seed ^ 0x00e1_2d6e, 4) * 1.35).clamp(-1.0, 1.0);
-    let river_noise = perlin2(x / 950.0 + 31.7, z / 950.0 - 12.3, seed ^ 0x00a1_7e12);
-    let river_strength = if continentalness > -0.10 && continentalness < 0.80 {
-        1.0 - smoothstep(0.0, 0.040, river_noise.abs())
-    } else {
-        0.0
-    };
-    Climate { continentalness, erosion, temperature, humidity, weirdness, river_strength }
-}
-
-fn terrain_height_from(c: &Climate, seed: i64, wx: i32, wz: i32, rugged: f64) -> i32 {
-    let x = wx as f64;
-    let z = wz as f64;
-    let cont = c.continentalness;
-    let mut h: f64 = if cont < -0.20 {
-        let deep = ((-0.20 - cont) / 0.55).clamp(0.0, 1.0);
-        57.0 - deep * 25.0
-    } else if cont < -0.10 {
-        let f = ((-0.10 - cont) / 0.10).clamp(0.0, 1.0);
-        64.0 - f * 7.0
-    } else {
-        let inland = ((cont + 0.10) / 0.50).clamp(0.0, 1.0);
-        66.0 + inland * 6.0
-    };
-    if cont > -0.20 {
-        let hills = fbm2(x / 230.0, z / 230.0, seed ^ 0x00a1_1155, 4);
-        let hill_scale = if cont < -0.10 { 0.45 } else { 1.0 };
-        h += hills * (3.5 + 7.0 * rugged) * hill_scale;
-        if cont > -0.10 {
-            let peaks = (1.0 - c.weirdness.abs()).powi(2);
-            let mountain = smoothstep(0.58, 0.95, rugged);
-            let inland_mask = smoothstep(-0.10, 0.12, cont);
-            h += mountain * peaks * 70.0 * inland_mask;
-            h += mountain * peaks * fbm2(x / 75.0, z / 75.0, seed ^ 0x00b1_d6e5, 3) * 11.0;
-        }
-    } else {
-        h += fbm2(x / 150.0, z / 150.0, seed ^ 0x00f1_0001, 3) * 3.0;
-    }
-    if c.river_strength > 0.0 {
-        h = lerp(h, 61.0, c.river_strength);
-    }
-    (h.round() as i32).clamp(12, 220)
 }
 
 fn select_biome(c: &Climate, height: i32, rugged: f64) -> Biome {
@@ -998,7 +839,6 @@ struct Gen {
     blocks: Vec<u16>,
     columns: Vec<ColumnInfo>,
     biomes: Vec<u16>,
-    wg: std::sync::Arc<vanilla::density::Worldgen>,
 }
 
 fn local_index(xx: i32, y: i32, zz: i32) -> Option<usize> {
@@ -1020,7 +860,6 @@ pub fn generate_chunk(cx: i32, cz: i32, ids: &KnownIds, seed: i64) -> Chunk {
             256
         ],
         biomes: vec![data::biome_id("minecraft:plains").unwrap_or(41) as u16; SECTIONS * 64],
-        wg,
     };
     gen.load_base(base);
     gen.apply_surface();
@@ -1063,14 +902,6 @@ impl Gen {
 
     fn col(&self, xx: i32, zz: i32) -> ColumnInfo {
         self.columns[(zz.clamp(0, 15) * 16 + xx.clamp(0, 15)) as usize]
-    }
-
-    fn base_stone(&self, y: i32) -> u16 {
-        if y <= 0 {
-            self.b.deepslate
-        } else {
-            self.b.stone
-        }
     }
 
     /// Loads the vanilla 26.3 base terrain (density router + aquifer) and its
