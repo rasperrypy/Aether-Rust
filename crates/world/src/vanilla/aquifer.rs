@@ -33,16 +33,31 @@ impl FluidStatus {
     }
 }
 
-/// `NoiseBasedChunkGenerator.createFluidPicker` for the overworld.
-pub fn global_fluid_picker(sea_level: i32) -> FluidStatus {
-    if -54 < sea_level { FluidStatus { fluid_level: 63, fluid_type: FluidType::Water } } else { FluidStatus { fluid_level: 63, fluid_type: FluidType::Water } }
+/// Result of `NoiseBasedAquifer.computeSubstance`: solid default block or one
+/// of the three fluid/air block states.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AquiferBlock {
+    Solid,
+    Air,
+    Water,
+    Lava,
 }
 
+/// `NoiseBasedChunkGenerator.createFluidPicker` for the overworld.
 fn fluid_for_y(sea_level: i32, y: i32) -> FluidStatus {
-    if y < -54.min(sea_level) {
+    if y < (-54).min(sea_level) {
         FluidStatus { fluid_level: -54, fluid_type: FluidType::Lava }
     } else {
         FluidStatus { fluid_level: sea_level, fluid_type: FluidType::Water }
+    }
+}
+
+#[inline]
+fn block_of(fluid: FluidType) -> AquiferBlock {
+    match fluid {
+        FluidType::Air => AquiferBlock::Air,
+        FluidType::Water => AquiferBlock::Water,
+        FluidType::Lava => AquiferBlock::Lava,
     }
 }
 
@@ -104,7 +119,13 @@ fn similarity(distance_sqr1: i32, distance_sqr2: i32) -> f64 {
 
 #[inline]
 fn clamp_double(value: f64, min: f64, max: f64) -> f64 {
-    value.max(min).min(max)
+    if value < min {
+        min
+    } else if value > max {
+        max
+    } else {
+        value
+    }
 }
 
 #[inline]
@@ -440,7 +461,8 @@ impl NoiseBasedAquifer {
         2.0 * (noise_value + gradient)
     }
 
-    /// Returns `None` for solid (default block) or the fluid at this position.
+    /// `NoiseBasedAquifer.computeSubstance`: `Solid` means the default block,
+    /// otherwise the returned state is air, water or lava.
     pub fn compute_substance(
         &mut self,
         wg: &Worldgen,
@@ -448,20 +470,19 @@ impl NoiseBasedAquifer {
         block_y: i32,
         block_z: i32,
         density: f64,
-    ) -> Option<FluidType> {
+    ) -> AquiferBlock {
         if density > 0.0 {
             self.should_schedule_fluid_update = false;
-            return None;
+            return AquiferBlock::Solid;
         }
         let global_fluid = fluid_for_y(self.sea_level, block_y);
         if block_y > self.skip_sampling_above_y {
             self.should_schedule_fluid_update = false;
-            let t = global_fluid.at(block_y);
-            return if t == FluidType::Air { None } else { Some(t) };
+            return block_of(global_fluid.at(block_y));
         }
         if global_fluid.at(block_y) == FluidType::Lava {
             self.should_schedule_fluid_update = false;
-            return Some(FluidType::Lava);
+            return AquiferBlock::Lava;
         }
         let x_anchor = grid_x(block_x + -5);
         let y_anchor = grid_y(block_y + 1);
@@ -530,21 +551,13 @@ impl NoiseBasedAquifer {
             } else {
                 false
             };
-            return if actual_fluid_state == FluidType::Air {
-                None
-            } else {
-                Some(actual_fluid_state)
-            };
+            return block_of(actual_fluid_state);
         }
         if fluid_state == FluidType::Water
             && fluid_for_y(self.sea_level, block_y - 1).at(block_y - 1) == FluidType::Lava
         {
             self.should_schedule_fluid_update = true;
-            return if actual_fluid_state == FluidType::Air {
-                None
-            } else {
-                Some(actual_fluid_state)
-            };
+            return block_of(actual_fluid_state);
         }
         let mut barrier_noise_value: Option<f64> = None;
         let closest_status2 = self.get_aquifer_status(wg, closest_index2);
@@ -560,7 +573,7 @@ impl NoiseBasedAquifer {
             );
         if density + barrier12 > 0.0 {
             self.should_schedule_fluid_update = false;
-            return None;
+            return AquiferBlock::Solid;
         }
         let closest_status3 = self.get_aquifer_status(wg, closest_index3);
         let similarity13 = similarity(distance_sqr1, distance_sqr3);
@@ -580,7 +593,7 @@ impl NoiseBasedAquifer {
                 > 0.0
         {
             self.should_schedule_fluid_update = false;
-            return None;
+            return AquiferBlock::Solid;
         }
         let similarity23 = similarity(distance_sqr2, distance_sqr3);
         if similarity23 > 0.0
@@ -599,7 +612,7 @@ impl NoiseBasedAquifer {
                 > 0.0
         {
             self.should_schedule_fluid_update = false;
-            return None;
+            return AquiferBlock::Solid;
         }
         let may_flow12 = closest_status1 != closest_status2;
         let may_flow23 =
@@ -614,11 +627,7 @@ impl NoiseBasedAquifer {
                 && similarity(distance_sqr1, distance_sqr4) >= FLOWING_UPDATE_SIMILARITY
                 && closest_status1 != status4
         };
-        if actual_fluid_state == FluidType::Air {
-            None
-        } else {
-            Some(actual_fluid_state)
-        }
+        block_of(actual_fluid_state)
     }
 
     pub fn should_schedule_fluid_update(&self) -> bool {
