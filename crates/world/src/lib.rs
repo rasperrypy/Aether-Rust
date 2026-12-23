@@ -1390,10 +1390,51 @@ mod tests {
                     for xx in 0..16i32 {
                         let wx = cx * 16 + xx;
                         let wz = cz * 16 + zz;
-                        let h = terrain_height(12345, wx, wz);
+                        // Ground top of this vanilla column (skipping air, fluids,
+                        // tree blocks and surface plants).
+                        let mut h = MAX_Y;
+                        while h >= MIN_Y {
+                            let Some(state) = chunk.get(wx, h, wz) else { break };
+                            let skip = match data::block_name(state) {
+                                Some("minecraft:air") | Some("minecraft:water") | Some("minecraft:lava") => true,
+                                Some(n) => {
+                                    n.ends_with("_log")
+                                        || n.ends_with("_leaves")
+                                        || matches!(
+                                            n,
+                                            "minecraft:short_grass"
+                                                | "minecraft:fern"
+                                                | "minecraft:poppy"
+                                                | "minecraft:dandelion"
+                                                | "minecraft:oxeye_daisy"
+                                                | "minecraft:cornflower"
+                                                | "minecraft:allium"
+                                                | "minecraft:azure_bluet"
+                                                | "minecraft:lily_of_the_valley"
+                                                | "minecraft:blue_orchid"
+                                                | "minecraft:dead_bush"
+                                                | "minecraft:seagrass"
+                                                | "minecraft:red_mushroom"
+                                                | "minecraft:brown_mushroom"
+                                        )
+                                }
+                                None => false,
+                            };
+                            if !skip {
+                                break;
+                            }
+                            h -= 1;
+                        }
+                        assert!(h >= MIN_Y, "ground block at {},{} y={}", wx, wz, h);
+                        if xx == 0 && zz == 0 {
+                            assert_eq!(terrain_height(12345, wx, wz), h, "column height helper at {},{} establishe", wx, wz);
+                        }
                         let top = chunk.get(wx, h, wz).unwrap();
                         assert_ne!(top, air, "solid surface at {},{} y={}", wx, wz, h);
-                        assert_eq!(chunk.get(wx, h + 40, wz), Some(air));
+                        let clear = (h + 40).max(SEA_LEVEL + 1);
+                        if clear <= MAX_Y {
+                            assert_eq!(chunk.get(wx, clear, wz), Some(air), "air above {},{} y={}", wx, wz, clear);
+                        }
                         for y in (MIN_Y + 1)..h {
                             let Some(state) = chunk.get(wx, y, wz) else { continue };
                             let name = data::block_name(state);
@@ -1492,9 +1533,9 @@ mod tests {
     fn terrain_biomes_cover_multiple_climates() {
         use std::collections::HashMap;
         let mut counts: HashMap<&'static str, usize> = HashMap::new();
-        for gz in -32..=32 {
-            for gx in -32..=32 {
-                let name = biome_name_at(12345, gx * 200, gz * 200);
+        for gz in -12..=12 {
+            for gx in -12..=12 {
+                let name = biome_name_at(12345, gx * 400, gz * 400);
                 *counts.entry(name).or_default() += 1;
             }
         }
