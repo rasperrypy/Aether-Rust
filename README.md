@@ -25,7 +25,7 @@ A vibe coded Rust minecraft server
 | 5 joueurs (monde `default`) | 34,4 Mo | 6,5 % | 20,0 |
 | 5 joueurs, vue 8 | 75,4 Mo | 17,9 % | 20,0 |
 
-Mesures Aether Server (Rust), binaire release, Windows x64, 23/12/2026. Aucune mesure Java n'est disponible : le projet n'utilise pas Java.
+Mesures Aether Server (Rust), binaire release, Windows x64, 23/12/2026. Le projet n'utilise pas Java : aucune mesure Java n'est disponible.
 
 ## ✨ Features
 
