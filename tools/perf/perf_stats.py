@@ -165,7 +165,7 @@ def login(port, name, timeout=20):
     s.settimeout(timeout)
     while True:
         pid, _ = f.read_packet()
-        if pid == 9:  # CHUNK_BATCH_FINISHED
+        if pid == 11:  # CHUNK_BATCH_FINISHED
             break
     s.settimeout(1.0)
     return s

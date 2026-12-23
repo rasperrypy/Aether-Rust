@@ -2041,7 +2041,8 @@ async fn fluids_and_redstone_lite() {
     let got = wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 1) && s == lever_off).await;
     assert!(got.is_some(), "lever placed off");
     alice.command("setblock 1 -60 1 redstone_wire").await;
-    let _ = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(0, "none", "none", "none", "side")).await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(0, "side", "none", "none", "side")).await;
+    assert!(got.is_some(), "lever wire placed (links north wire and lever)");
     alice.command("setblock 2 -60 1 redstone_lamp").await;
     let _ = wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 1) && s == lamp_unlit).await;
     alice.skipped.clear();
@@ -2049,12 +2050,12 @@ async fn fluids_and_redstone_lite() {
     let lever_on = data::block_state("minecraft:lever", &[("face", "floor"), ("facing", "north"), ("powered", "true")]).unwrap() as i32;
     let got = wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 1) && s == lever_on).await;
     assert!(got.is_some(), "lever toggles on");
-    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(15, "none", "none", "side", "side")).await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(15, "side", "none", "side", "side")).await;
     assert!(got.is_some(), "powered lever powers wire");
     let got = wait_block_update(&mut alice, 5000, |p, s| p == (2, -60, 1) && s == lamp_lit).await;
     assert!(got.is_some(), "powered lever lights lamp");
     alice.use_item_on(0, -60, 1, 1, 73).await;
-    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(0, "none", "none", "side", "side")).await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(0, "side", "none", "side", "side")).await;
     let seen: Vec<_> = alice
         .skipped
         .iter()
