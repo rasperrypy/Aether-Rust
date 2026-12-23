@@ -1,4 +1,4 @@
-bind = "127.0.0.1:56139"
+bind = "127.0.0.1:56214"
 motd = "perf"
 max_players = 20
 view_distance = 4
