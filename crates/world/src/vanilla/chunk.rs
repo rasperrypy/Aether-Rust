@@ -40,6 +40,31 @@ pub fn generate_base_chunk(wg: &Worldgen, chunk_x: i32, chunk_z: i32) -> BaseChu
     BaseChunk { blocks, biomes }
 }
 
+/// Highest solid (stone-default) block y in one column, matching the base
+/// chunk generator at this `(block_x, block_z)`. Returns `min_y - 1` when the
+/// column has no solid block.
+pub fn base_column_top(wg: &Worldgen, block_x: i32, block_z: i32) -> i32 {
+    let size_y = wg.height as usize;
+    let volume = Volume::new(1, size_y, 1, block_x, wg.min_y, block_z);
+    let density = wg.sample_named_volume(wg.router.final_density, &volume);
+    let mut aquifer = NoiseBasedAquifer::new(wg, &volume);
+    for y in (0..size_y).rev() {
+        let block_y = volume.block_y(y);
+        let index = volume.index(0, y, 0);
+        let state = aquifer.compute_substance(
+            wg,
+            block_x,
+            block_y,
+            block_z,
+            density.get(index) as f64,
+        );
+        if state == AquiferBlock::Solid {
+            return block_y;
+        }
+    }
+    wg.min_y - 1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
