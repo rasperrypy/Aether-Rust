@@ -1,5 +1,7 @@
 # Aether Server
 
+A vibe coded Rust minecraft server
+
 > Un serveur Minecraft: Java Edition 26.3 natif en Rust, sans Java à l'exécution.
 
 [![Rust vs Java](https://img.shields.io/badge/Rust%20vs%20Java-f74c00%20%7C%205382a1?logo=rust&logoColor=white)](rust-toolchain.toml)
