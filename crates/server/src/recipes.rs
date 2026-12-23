@@ -283,8 +283,9 @@ mod tests {
         assert!(t.shaped.len() > 800, "shaped recipes: {}", t.shaped.len());
         assert!(t.shapeless.len() > 350, "shapeless recipes: {}", t.shapeless.len());
         assert!(t.smelting.len() > 50, "smelting inputs: {}", t.smelting.len());
-        let ingredient = parse_ingredient("#minecraft:planks", &tables().ingredient_tags());
-        assert!(ingredient.items.len() > 10, "planks tag resolved");
+        let tags: HashMap<String, Vec<i32>> = [("minecraft:planks".to_string(), vec![1, 2, 3])].into_iter().collect();
+        let ingredient = parse_ingredient("#minecraft:planks,minecraft:stick", &tags);
+        assert_eq!(ingredient.items.len(), 4, "tag and item alternatives resolved");
     }
 
     #[test]
