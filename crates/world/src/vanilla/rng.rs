@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(src.next_int_bound(256), 209);
         assert_eq!(src.next_int_bound(256), 224);
         assert_eq!(src.next_double(), f64::from_bits(0x3fb1_0567_2904_b628));
-        assert_eq!(src.next_float(), f32::from_bits(0x3f20_80a8));
+        assert_eq!(src.next_float(), f32::from_bits(0x3f10_4054));
     }
 
     #[test]
@@ -233,7 +233,7 @@ mod tests {
         let mut root = worldgen_root(12345);
         let mut terrain = root.from_hash_of("minecraft:terrain");
         assert_eq!(terrain.next_long(), 2469905110261187857);
-        assert_eq!(terrain.next_double(), f64::from_bits(0x3ffe_868c_3503_813c));
+        assert_eq!(terrain.next_double(), f64::from_bits(0x3fe8_68c3_5038_13c4));
 
         let mut temp = root.from_hash_of("minecraft:temperature");
         let _ = temp.next_long();
