@@ -2055,7 +2055,13 @@ async fn fluids_and_redstone_lite() {
     assert!(got.is_some(), "powered lever lights lamp");
     alice.use_item_on(0, -60, 1, 1, 73).await;
     let got = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(0, "none", "none", "side", "side")).await;
-    assert!(got.is_some(), "toggling lever off unpowers wire");
+    let seen: Vec<_> = alice
+        .skipped
+        .iter()
+        .filter(|(id, _)| *id == ids::play_clientbound::BLOCK_UPDATE)
+        .map(|(_, body)| block_update_info(body))
+        .collect();
+    assert!(got.is_some(), "toggling lever off unpowers wire; seen updates: {:?}", seen);
 
     // ---- Water spread, drying and infinite source ----
     alice.skipped.clear();
