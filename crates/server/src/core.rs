@@ -1819,13 +1819,16 @@ impl Core {
     }
 
     fn handle_container_click(&mut self, conn: u64, window_id: i32, slot: i16, button: i8, mode: i32) {
-        let Some((kind, menu_window)) = self.menus.get(&conn).map(|m| (m.kind, m.window_id)) else {
-            if window_id != 0 {
-                return;
+        let (kind, menu_window) = match self.menus.get(&conn).map(|m| (m.kind, m.window_id)) {
+            Some(pair) => pair,
+            None => {
+                if window_id != 0 {
+                    return;
+                }
+                let state = self.next_container_state();
+                self.menus.insert(conn, OpenMenu::new(MenuKind::Inventory, None, state));
+                (MenuKind::Inventory, 0)
             }
-            let state = self.next_container_state();
-            self.menus.insert(conn, OpenMenu::new(MenuKind::Inventory, None, state));
-            (MenuKind::Inventory, 0)
         };
         if window_id != menu_window {
             self.sync_menu(conn);

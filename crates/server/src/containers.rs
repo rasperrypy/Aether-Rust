@@ -284,6 +284,7 @@ impl OpenMenu {
 
 /// Client slot-index layout of a menu.
 pub struct Layout {
+    pub kind: MenuKind,
     pub total: usize,
     pub result: Option<usize>,
     pub grid: Option<(usize, usize)>,
@@ -296,6 +297,7 @@ pub struct Layout {
 pub fn layout(kind: MenuKind) -> Layout {
     match kind {
         MenuKind::Inventory => Layout {
+            kind: MenuKind::Inventory,
             total: 46,
             result: Some(0),
             grid: Some((1, 2)),
@@ -305,6 +307,7 @@ pub fn layout(kind: MenuKind) -> Layout {
             furnace: false,
         },
         MenuKind::Chest => Layout {
+            kind: MenuKind::Chest,
             total: 63,
             result: None,
             grid: None,
@@ -314,6 +317,7 @@ pub fn layout(kind: MenuKind) -> Layout {
             furnace: false,
         },
         MenuKind::CraftingTable => Layout {
+            kind: MenuKind::CraftingTable,
             total: 46,
             result: Some(0),
             grid: Some((1, 3)),
@@ -323,6 +327,7 @@ pub fn layout(kind: MenuKind) -> Layout {
             furnace: false,
         },
         MenuKind::Furnace => Layout {
+            kind: MenuKind::Furnace,
             total: 39,
             result: None,
             grid: None,
