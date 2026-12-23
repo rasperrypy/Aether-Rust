@@ -110,7 +110,6 @@ fn center(range: &[i64; 2]) -> i64 {
 }
 
 fn compare_by_dimension(
-    entries: &[BiomeEntry],
     a: &[[i64; 2]; 7],
     b: &[[i64; 2]; 7],
     dimension: usize,
@@ -127,7 +126,6 @@ fn compare_by_dimension(
             other => return other,
         }
     }
-    let _ = entries;
     std::cmp::Ordering::Equal
 }
 
@@ -143,12 +141,6 @@ fn cost(params: &[[i64; 2]; 7]) -> i64 {
 enum RNode {
     Leaf(usize),
     Sub { params: [[i64; 2]; 7], children: Vec<RNode> },
-}
-
-impl RNode {
-    fn params_for_leaf(entries: &[BiomeEntry], leaf: usize) -> [[i64; 2]; 7] {
-        entries[leaf].params
-    }
 }
 
 const CHILDREN_PER_NODE: usize = 19;
@@ -182,7 +174,7 @@ fn build_node(entries: &[BiomeEntry], mut leaves: Vec<usize>) -> RNode {
     let mut min_buckets: Vec<Vec<usize>> = Vec::new();
     for d in 0..7 {
         leaves.sort_by(|&a, &b| {
-            compare_by_dimension(entries, &entries[a].params, &entries[b].params, d, false)
+            compare_by_dimension(&entries[a].params, &entries[b].params, d, false)
         });
         let mut buckets: Vec<Vec<usize>> = Vec::new();
         let mut current: Vec<usize> = Vec::with_capacity(expected);
@@ -211,7 +203,7 @@ fn build_node(entries: &[BiomeEntry], mut leaves: Vec<usize>) -> RNode {
         min_buckets.iter().map(|b| bounds_of(entries, b)).collect();
     let mut order: Vec<usize> = (0..min_buckets.len()).collect();
     order.sort_by(|&a, &b| {
-        compare_by_dimension(entries, &bucket_params[a], &bucket_params[b], min_dimension, true)
+        compare_by_dimension(&bucket_params[a], &bucket_params[b], min_dimension, true)
     });
     let mut children = Vec::with_capacity(order.len());
     for i in order {

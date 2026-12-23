@@ -15,7 +15,7 @@ use super::noise::{
     parse_normal_noise_parameters, BlendedNoise, NoiseStack, NormalNoise,
 };
 use super::rng::{worldgen_root, XoshiroPositionalRandomFactory};
-use super::volume::{floor_div, floor_i32, floor_mod, DensityBuffer, Volume};
+use super::volume::{floor_div, floor_mod, DensityBuffer, Volume};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis {
@@ -41,7 +41,7 @@ impl Spline {
             Spline::Constant(v) => *v,
             Spline::Multipoint { coordinate, .. } => {
                 let input = wg.sample(*coordinate, x, y, z);
-                sample_multipoint(self, input, |s, c| s.sample_scalar(wg, x, y, z))
+                sample_multipoint(self, input, |s, _| s.sample_scalar(wg, x, y, z))
             }
         }
     }
@@ -133,11 +133,8 @@ impl Spline {
             Spline::Constant(v) => *v,
             Spline::Multipoint { coordinate, locations, derivatives, values } => {
                 let input = coords[coordinate].get(index);
-                let mut sample_child = |child: &Spline, _which: usize| -> f32 {
-                    child.sample_buffered_at(coords, index)
-                };
                 let _ = (locations, derivatives, values);
-                sample_multipoint(self, input, |child, _which| sample_child(child, 0))
+                sample_multipoint(self, input, |child, _which| child.sample_buffered_at(coords, index))
             }
         }
     }
@@ -994,7 +991,7 @@ impl Worldgen {
             DfNode::IntervalSelect { input, thresholds, functions } => {
                 let mut input_buf = DensityBuffer::new(n);
                 self.sample_volume(*input, &mut input_buf, volume);
-                let mut buffers: Vec<DensityBuffer> = functions
+                let buffers: Vec<DensityBuffer> = functions
                     .iter()
                     .map(|&f| {
                         let mut b = DensityBuffer::new(n);

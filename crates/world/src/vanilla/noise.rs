@@ -641,7 +641,6 @@ fn compute_parity_normalization_factor(params: &NormalNoiseParameters, base_ampl
 /// `NormalNoise`: builds normalized multi-octave Perlin noise stacks.
 #[derive(Clone, Debug)]
 pub struct NormalNoise {
-    parameters: NormalNoiseParameters,
     octaves: Vec<OctaveInfo>,
     normalization_factor: f64,
 }
@@ -657,7 +656,7 @@ impl NormalNoise {
             normalization_factor = parity;
         }
         let _ = target_amplitude;
-        NormalNoise { parameters, octaves, normalization_factor }
+        NormalNoise { octaves, normalization_factor }
     }
 
     pub fn create(&self, random: &mut XoroshiroRandomSource) -> NoiseStack {
