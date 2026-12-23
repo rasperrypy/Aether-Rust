@@ -109,10 +109,12 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
   bulbs; redstone torches never turn off from power; wire connection shapes are fixed; buttons,
   plates and repeaters do not react to neighbour block updates beyond redstone changes, and box
   selection uses the full block. Wire, lamp and device `open`/`powered` states are block states
-  and are saved; pending timers (released buttons, repeater delays, TNT fuses) are kept in memory
-  only and lost if the server stops, so a primed TNT block stays as unprimed TNT after a restart
-  and a pressed button may stay pressed until used or powered on next tick. Redstone devices in a
-  powered state re-evaluate on the next block change, not on chunk load.
+  and are saved with the chunk. Pending timers (pressed buttons, repeater delays, primed TNT
+  fuses) are stored as remaining ticks in `level.dat` under `aether_redstone_timers` on save and
+  resumed at startup, so a pressed button still releases and primed TNT still explodes after a
+  restart (this timer persistence was not exercised by an automated restart test). Redstone
+  devices other than repeaters, TNT, trapdoors and fence gates re-evaluate on the next block
+  change, not on chunk load.
 - Block entities exist only for chests and furnaces (plus their NBT in chunk data and chunk
   packets). Signs, banners, beacons, hoppers, dispensers, droppers, brewing stands, enchanting
   tables, lecterns, campfires, jukeboxes, beds and all other block entities are not implemented.

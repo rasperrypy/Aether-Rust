@@ -73,7 +73,7 @@ simplifications listed in `KNOWN_LIMITATIONS.md`; **Planned** = not implemented.
    and TNT (ignited by redstone or flint and steel, 80-tick fuse, radius-4 explosion, chain
    priming; explosions deal player damage but have no packet, particles or sound). No comparators,
    observers, pistons, hoppers, dispensers, droppers, note blocks, rails, target blocks or copper
-   bulbs; timers (pressed buttons, repeater delays, TNT fuses) are not saved across restarts.
+   bulbs. Pending timers (buttons, repeater delays, TNT fuses) are saved in `level.dat`.
 6. **More worldgen and dimensions**: structures, ravines and full aquifers, full vanilla
    noise-router parity so seeds match vanilla, nether and end with dimension switching. —
    **Planned**.
