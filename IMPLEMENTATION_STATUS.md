@@ -99,7 +99,7 @@ end-to-end integration tests). It does not mean verified with the official Minec
 
 | Item | Status |
 | --- | --- |
-| Unit tests | 82 unit tests across workspace crates (91 test functions including the 9 integration tests); all pass |
+| Unit tests | 83 unit tests across workspace crates (92 test functions including the 9 integration tests); all pass |
 | End-to-end integration tests | 9 tests launching the real binary: status/legacy/version, full session/commands/persistence, terrain/survival/items/unload, mobs/water/weather/gamerules/completion/restart weather timer, containers/crafting/chest/furnace/persistence, fluids/redstone-lite, hostile mobs/AI/persistence, mechanical blocks/repeaters/buttons/plates/doors/trapdoors/TNT, live reload/RCON/HTTP metrics |
 | Benchmarks | `tools/benchmark` (chunk encoding, packets, AES); results in `BENCHMARKS.md` |
 | Official vanilla 26.3 client run | **Not done** |
