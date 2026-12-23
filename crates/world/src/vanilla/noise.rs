@@ -84,7 +84,7 @@ fn wrap(x: f64) -> f64 {
 }
 
 /// Shared gradient-noise state (offset + permutation table).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct GradientState {
     perms: [u8; 256],
     offset_x: f64,
@@ -189,7 +189,7 @@ impl GradientState {
 }
 
 /// `PerlinNoise` (modern gradient noise with wrapping).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct PerlinNoise {
     state: GradientState,
 }
@@ -318,7 +318,7 @@ impl PerlinNoise {
 }
 
 /// `SmearedPerlinNoise` used by `BlendedNoise`.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct SmearedPerlinNoise {
     state: GradientState,
     fudge_y_scale: f64,
@@ -461,14 +461,14 @@ impl SmearedPerlinNoise {
 }
 
 /// Noise stack layer (`NoiseStack.Layer`).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct NoiseLayer {
     pub noise: LayerNoise,
     pub frequency: f64,
     pub amplitude: f32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum LayerNoise {
     Perlin(PerlinNoise),
     Smeared(SmearedPerlinNoise),
@@ -499,7 +499,7 @@ impl LayerNoise {
 
 /// `NoiseStack` (the `Perlin`/`SmearedPerlin` optimizations give the same
 /// arithmetic order as the generic implementation).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct NoiseStack {
     pub layers: Vec<NoiseLayer>,
 }
