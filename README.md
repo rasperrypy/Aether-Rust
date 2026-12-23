@@ -5,20 +5,23 @@
 **Un serveur natif en Rust pour Minecraft: Java Edition 26.3**  
 Protocole **777** · Data version **5023** · Sans Java à l'exécution
 
+<br>
+
 [![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.85%2B-orange?style=for-the-badge&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Minecraft](https://img.shields.io/badge/Minecraft-Java%2026.3-3c8527?style=for-the-badge&logo=minecraft&logoColor=white)](https://www.minecraft.net)
-[![Protocol](https://img.shields.io/badge/protocol-777-lightgrey?style=for-the-badge)](#)
-[![Data version](https://img.shields.io/badge/data%20version-5023-lightgrey?style=for-the-badge)](#)
+[![Protocol](https://img.shields.io/badge/protocol-777-6c5ce7?style=for-the-badge)](https://wiki.vg/Protocol)
+[![Data version](https://img.shields.io/badge/data%20version-5023-6c5ce7?style=for-the-badge)](#)
+[![Lines](https://img.shields.io/badge/lines-18%20894-0984e3?style=for-the-badge)]()
 
-<br>
-
-[![Lines of code](https://img.shields.io/badge/lines%20of%20code-18%20894-blue?style=flat-square)](#stats-du-projet)
-[![Rust files](https://img.shields.io/badge/Rust%20files-38-blue?style=flat-square)](#stats-du-projet)
-[![Crates](https://img.shields.io/badge/workspace%20crates-14-blue?style=flat-square)](#stats-du-projet)
-[![Packages](https://img.shields.io/badge/workspace%20packages-19-blue?style=flat-square)](#stats-du-projet)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078d7?style=flat-square)](#)
-[![Status](https://img.shields.io/badge/status-en%20d%C3%A9veloppement-yellow?style=flat-square)](#)
+[![Repo size](https://img.shields.io/github/repo-size/rasperrypy/freebuff-local-project?style=for-the-badge&color=636e72)](.)
+[![Last commit](https://img.shields.io/github/last-commit/rasperrypy/freebuff-local-project?style=for-the-badge&color=00b894)](.)
+[![Commit activity](https://img.shields.io/github/commit-activity/m/rasperrypy/freebuff-local-project?style=for-the-badge&color=00b894)](.)
+[![Stars](https://img.shields.io/github/stars/rasperrypy/freebuff-local-project?style=for-the-badge&color=fdcb6e)](.)
+[![Forks](https://img.shields.io/github/forks/rasperrypy/freebuff-local-project?style=for-the-badge&color=fdcb6e)](.)
+[![Issues](https://img.shields.io/github/issues/rasperrypy/freebuff-local-project?style=for-the-badge&color=e17055)](.)
+[![Contributors](https://img.shields.io/github/contributors/rasperrypy/freebuff-local-project?style=for-the-badge&color=a29bfe)](.)
+[![Watchers](https://img.shields.io/github/watchers/rasperrypy/freebuff-local-project?style=for-the-badge&color=a29bfe)](.)
 
 </div>
 
@@ -33,10 +36,10 @@ Paper, Spigot, Fabric ou vanilla derrière lui.
 
 ## Sommaire
 
+- [Stats](#stats)
 - [État actuel](#état-actuel)
 - [Démarrage rapide](#démarrage-rapide)
 - [Commandes](#commandes)
-- [Stats du projet](#stats-du-projet)
 - [Structure du workspace](#structure-du-workspace)
 - [Tests et benchmarks](#tests-et-benchmarks)
 - [Documentation](#documentation)
@@ -44,26 +47,71 @@ Paper, Spigot, Fabric ou vanilla derrière lui.
 
 ---
 
+## Stats
+
+<div align="center">
+
+[![GitHub stats](https://github-readme-stats.vercel.app/api?username=rasperrypy&repo=freebuff-local-project&show_icons=true&hide_title=true&hide=issues&theme=tokyonight)](.) [![Top langages](https://github-readme-stats.vercel.app/api/top-langs/?username=rasperrypy&repo=freebuff-local-project&layout=compact&hide_title=true&theme=tokyonight)](.)
+
+[![Streak](https://streak-stats.demolab.com?user=rasperrypy&theme=tokyonight&hide_border=true)](.) [![Activity](https://github-readme-activity-graph.vercel.app/graph?username=rasperrypy&theme=tokyo-night&hide_border=true)](.)
+
+</div>
+
+<div align="center">
+
+![Workspace crates](https://img.shields.io/badge/workspace%20crates-14-00b894?style=flat-square)
+![Packages](https://img.shields.io/badge/workspace%20packages-19-00b894?style=flat-square)
+![Rust files](https://img.shields.io/badge/Rust%20files-38-00b894?style=flat-square)
+![Tools](https://img.shields.io/badge/tools-4-00b894?style=flat-square)
+![Rust edition](https://img.shields.io/badge/edition-2021-0984e3?style=flat-square)
+![MSRV](https://img.shields.io/badge/MSRV-1.85-0984e3?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0984e3?style=flat-square)
+![Status](https://img.shields.io/badge/status-en%20d%C3%A9veloppement-fdcb6e?style=flat-square)
+![Java](https://img.shields.io/badge/Java-not%20required-e17055?style=flat-square)
+![PRs](https://img.shields.io/github/issues-pr/rasperrypy/freebuff-local-project?style=flat-square)
+
+</div>
+
+---
+
 ## État actuel
 
-Résumé honnête de ce qui fonctionne, ce qui est partiel et ce qui manque.
+Résumé honnête : ce qui fonctionne, ce qui est partiel, ce qui manque.
 
-| Zone | État |
-| --- | --- |
-| Ping de liste des serveurs, ping legacy 0xFE, vérification de version de protocole | ✅ Fonctionne, couvert par tests d'intégration |
-| Connexion hors-ligne (`OfflinePlayer:<name>`, UUID v3) | ✅ Fonctionne, couvert par tests d'intégration |
-| Chemin crypto du mode en ligne (RSA-1024, AES-128/CFB8, `hasJoined`) | ⚠️ Implémenté et testé unitairement ; pas vérifié de bout en bout contre le serveur de session Mojang ni un client officiel |
-| Compression (zlib, seuil depuis la config) | ✅ Fonctionne |
-| Rejeu de l'état de configuration (32 registres, tags, recettes, advancements, commandes) | ✅ Fonctionne ; 32 payloads de registre identiques octet pour octet aux données officielles 26.3 |
-| Séquence d'entrée en jeu (login, position, abilities, attributs, temps, météo, bordure, chunks, lumière) | ✅ Fonctionne ; les paquets de chunks plats sont identiques octet pour octet aux captures vanilla 26.3 |
-| Générateurs : superflat et `default` multi-biomes (44 biomes, océans/rivières/plages, montagnes et sommets, couches de surface par biome, deepslate, grottes avec lave, bandes de minerais, arbres et plantes par biome, glace) | ✅ Fonctionne (règles de style vanilla ; pas le noise router de Mojang, donc graines différentes de vanilla ; voir limites) |
-| Pose et casse de blocs, drops, blocs de gravité, écoulement d'eau simplifié, support des plantes | ✅ Fonctionne (simplifié, voir limites) |
-| Créatures passives : vache, cochon, mouton, poule, lapin (apparition naturelle, errance, combat au corps à corps, butin) | ✅ Fonctionne (simplifié ; pas sauvegardé sur disque) |
-| Mécaniques de survie : chute, vide, faim, régénération naturelle, mort, réapparition, entités d'objets au sol ramassables, mêlée du joueur, règle PvP | ✅ Fonctionne (simplifié, voir limites) |
-| État persistant : régions Anvil, `level.dat` (temps, spawn, règles de jeu, état et minuteur de météo), `.dat` du joueur, `access.json` (ops, whitelist, bans) | ✅ Fonctionne ; vérifié par tests d'intégration, chargement de `access.json` par test unitaire |
-| Commandes (27), console (`stop`, `save`, `list`, `metrics`, `say`), complétion tabulaire contextuelle | ✅ Sous-ensemble fonctionnel |
-| Plusieurs joueurs (visibilité, tab list, chat, `/say`) | ✅ Fonctionne |
-| Créatures hostiles, reproduction, nether/end, structures, ravines, aquifères complets, graines identiques à vanilla, redstone, écoulement de lave, block entities, fenêtres d'inventaire, crafting, mises à jour de lumière | ❌ **Non implémenté** |
+### ✅ Fonctionne
+
+![Ping](https://img.shields.io/badge/%E2%9C%85%20ping%20moderne%20%2B%20legacy%200xFE-tested-00b894?style=flat-square)
+![Version](https://img.shields.io/badge/%E2%9C%85%20v%C3%A9rification%20de%20version-tested-00b894?style=flat-square)
+![Offline](https://img.shields.io/badge/%E2%9C%85%20login%20hors--ligne-tested-00b894?style=flat-square)
+![Compression](https://img.shields.io/badge/%E2%9C%85%20compression%20zlib-working-00b894?style=flat-square)
+![Config](https://img.shields.io/badge/%E2%9C%85%2032%20registres%20identiques%20%C3%A0%20vanilla-byte--identical-00b894?style=flat-square)
+![Play](https://img.shields.io/badge/%E2%9C%85%20entr%C3%A9e%20en%20jeu-byte--identical-00b894?style=flat-square)
+![Terrain](https://img.shields.io/badge/%E2%9C%85%2044%20biomes%20%2B%20superflat-working-00b894?style=flat-square)
+![Blocs](https://img.shields.io/badge/%E2%9C%85%20pose%20%2F%20casse%20de%20blocs-working-00b894?style=flat-square)
+![Mobs](https://img.shields.io/badge/%E2%9C%85%20cr%C3%A9atures%20passives-working-00b894?style=flat-square)
+![Survie](https://img.shields.io/badge/%E2%9C%85%20survie%20%2B%20PvP-working-00b894?style=flat-square)
+![Persistance](https://img.shields.io/badge/%E2%9C%85%20persistance%20Anvil%20%2B%20level.dat-working-00b894?style=flat-square)
+![Commandes](https://img.shields.io/badge/%E2%9C%85%2027%20commandes%20%2B%20console-working-00b894?style=flat-square)
+![Multi](https://img.shields.io/badge/%E2%9C%85%20plusieurs%20joueurs-working-00b894?style=flat-square)
+
+### ⚠️ Implémenté mais non vérifié de bout en bout
+
+![Online](https://img.shields.io/badge/%E2%9A%A0%EF%B8%8F%20mode%20en%20ligne%20RSA%20%2B%20AES%20%2B%20hasJoined-unit--tested%20only-fdcb6e?style=flat-square)
+
+### ❌ Non implémenté
+
+![Hostiles](https://img.shields.io/badge/%E2%9C%97%20cr%C3%A9atures%20hostiles-not%20implemented-e17055?style=flat-square)
+![Reproduction](https://img.shields.io/badge/%E2%9C%97%20reproduction-not%20implemented-e17055?style=flat-square)
+![Nether](https://img.shields.io/badge/%E2%9C%97%20nether%20%2F%20end-not%20implemented-e17055?style=flat-square)
+![Structures](https://img.shields.io/badge/%E2%9C%97%20structures%20%2F%20ravines-not%20implemented-e17055?style=flat-square)
+![Aquifers](https://img.shields.io/badge/%E2%9C%97%20aquif%C3%A8res%20complets-not%20implemented-e17055?style=flat-square)
+![Seeds](https://img.shields.io/badge/%E2%9C%97%20graines%20identiques%20%C3%A0%20vanilla-not%20implemented-e17055?style=flat-square)
+![Redstone](https://img.shields.io/badge/%E2%9C%97%20redstone-not%20implemented-e17055?style=flat-square)
+![Lava](https://img.shields.io/badge/%E2%9C%97%20%C3%A9coulement%20de%20lave-not%20implemented-e17055?style=flat-square)
+![Block entities](https://img.shields.io/badge/%E2%9C%97%20block%20entities-not%20implemented-e17055?style=flat-square)
+![Inventaire](https://img.shields.io/badge/%E2%9C%97%20fen%C3%AAtres%20d%27inventaire-not%20implemented-e17055?style=flat-square)
+![Crafting](https://img.shields.io/badge/%E2%9C%97%20crafting-not%20implemented-e17055?style=flat-square)
+![Lumière](https://img.shields.io/badge/%E2%9C%97%20mises%20%C3%A0%20jour%20de%20lumi%C3%A8re-not%20implemented-e17055?style=flat-square)
 
 **Important :** le client vanilla 26.3 officiel n'a **pas** été lancé contre ce serveur dans
 l'environnement de build. La compatibilité repose sur (a) les rapports officiels du data generator
@@ -127,55 +175,37 @@ des noms de joueurs et les sélecteurs `@s`, `@p`, `@a` et `@r`. `/summon` suppo
 
 ---
 
-## Stats du projet
+## Structure du workspace
 
 <div align="center">
 
-![Repo size](https://img.shields.io/github/repo-size/rasperrypy/freebuff-local-project?style=for-the-badge)
-![Last commit](https://img.shields.io/github/last-commit/rasperrypy/freebuff-local-project?style=for-the-badge)
-![Commit activity](https://img.shields.io/github/commit-activity/m/rasperrypy/freebuff-local-project?style=for-the-badge)
-![Languages](https://img.shields.io/badge/languages-Rust%20%7C%20Markdown%20%7C%20TSV%20%7C%20JSON-0078d7?style=for-the-badge)
+![util](https://img.shields.io/badge/util-UUID%20%C2%B7%20temps%20%C2%B7%20hex-636e72?style=flat-square)
+![nbt](https://img.shields.io/badge/nbt-codec%20disque%20%2B%20r%C3%A9seau-636e72?style=flat-square)
+![compression](https://img.shields.io/badge/compression-zlib%20born%C3%A9-636e72?style=flat-square)
+![crypto](https://img.shields.io/badge/crypto-RSA--1024%20%2B%20AES--128%2FCFB8-636e72?style=flat-square)
+![protocol](https://img.shields.io/badge/protocol-26.3%20%2B%20ids%20g%C3%A9n%C3%A9r%C3%A9s-636e72?style=flat-square)
+![data](https://img.shields.io/badge/data-registres%20%26%20tags%20embarqu%C3%A9s-636e72?style=flat-square)
+![auth](https://img.shields.io/badge/auth-UUID%20hors--ligne%20%2B%20hasJoined-636e72?style=flat-square)
+![config](https://img.shields.io/badge/config-aether.toml-636e72?style=flat-square)
+![metrics](https://img.shields.io/badge/metrics-percentiles%20%2B%20TPS-636e72?style=flat-square)
+![tick](https://img.shields.io/badge/tick-minuteur%2020%20TPS-636e72?style=flat-square)
+![network](https://img.shields.io/badge/network-trames%20%2B%20chiffrement-636e72?style=flat-square)
+![storage](https://img.shields.io/badge/storage-Anvil%20%2B%20level.dat-636e72?style=flat-square)
+![world](https://img.shields.io/badge/world-g%C3%A9n%C3%A9rateurs%20%2B%20chunks-636e72?style=flat-square)
+![server](https://img.shields.io/badge/server-boucle%20centrale%20%2B%20binaire-636e72?style=flat-square)
 
 </div>
 
-| Statistique | Valeur |
-| --- | --- |
-| Lignes de code Rust | **18 894** |
-| Fichiers `.rs` | **38** |
-| Crates dans `crates/` | **14** |
-| Paquets du workspace | **19** |
-| Outils dans `tools/` | **4** |
-| Version Rust minimale | 1.85 (`edition = 2021`) |
-| Licence | MIT |
-| Protocole | 777 |
-| Data version | 5023 |
+<div align="center">
 
----
+![protocol-gen](https://img.shields.io/badge/tools%2Fprotocol--generator-ids.rs%20depuis%20packets.json-6c5ce7?style=flat-square)
+![registry-gen](https://img.shields.io/badge/tools%2Fregistry--generator-TSV%20depuis%20registries.json-6c5ce7?style=flat-square)
+![data-extractor](https://img.shields.io/badge/tools%2Fdata--extractor-recherche%20%2C%20Java%20requis-e17055?style=flat-square)
+![benchmark](https://img.shields.io/badge/tools%2Fbenchmark-micro--benchmarks%20release-6c5ce7?style=flat-square)
+![data-26.3](https://img.shields.io/badge/data%2Fminecraft--26.3-rapports%20%2B%20payloads%20officiels-6c5ce7?style=flat-square)
+![integration](https://img.shields.io/badge/server%2Ftests%2Fprotocol__integration.rs-4%20tests%20bout%20en%20bout-00b894?style=flat-square)
 
-## Structure du workspace
-
-| Chemin | Contenu |
-| --- | --- |
-| `crates/util` | Helpers UUID, temps et hex (aucune dépendance) |
-| `crates/nbt` | Modèle NBT, codec disque et réseau avec limites de profondeur/taille |
-| `crates/compression` | Compression zlib et décompression bornée |
-| `crates/crypto` | Échange de clé RSA-1024, chiffrement AES-128/CFB8, hash serveur SHA-1 Minecraft |
-| `crates/protocol` | Types primitifs 26.3, ids de paquets générés (`ids.rs`), paquets typés |
-| `crates/data` | Registres 26.3 embarqués, recettes, advancements, tags, tables de correspondance |
-| `crates/auth` | UUID hors-ligne, construction de profil, vérification `hasJoined` (rustls) |
-| `crates/config` | Parsing, validation et défauts de `aether.toml` |
-| `crates/metrics` | Percentiles de temps de tick, estimation TPS et compteurs |
-| `crates/tick` | Minuteur 20 TPS |
-| `crates/network` | Encodage/décodage de trames, couche de compression, chiffrement, ping legacy |
-| `crates/storage` | NBT gzip, lecteur/écrivain de régions Anvil, `level.dat`, chemins des données joueur |
-| `crates/world` | Générateurs flat et multi-biomes (`worldgen.rs`), helpers de colonnes de biomes, encodeur réseau chunks/lumière, NBT de chunk |
-| `crates/server` | Tâches de connexion, boucle centrale autoritaire, commandes, définitions des créatures passives, boucle d'événements, binaire |
-| `tools/protocol-generator` | Régénère `crates/protocol/src/ids.rs` depuis `packets.json` |
-| `tools/registry-generator` | Régénère les tables TSV depuis `registries.json` |
-| `tools/data-extractor` | Aide de recherche qui relance le data generator vanilla 26.3 (nécessite un jar serveur fourni par l'utilisateur et Java) ; jamais utilisé par le build ou le serveur |
-| `tools/benchmark` | Micro-benchmarks release pour l'encodage de chunks, les paquets et AES |
-| `data/minecraft-26.3` | Rapports officiels, payloads de configuration, paquets de jeu de référence, TSV générés |
-| `crates/server/tests/protocol_integration.rs` | Tests de protocole bout en bout qui lancent le vrai binaire du serveur |
+</div>
 
 ---
 
@@ -204,15 +234,17 @@ contenu du fichier access-list, les règles et la météo restaurées après red
 
 ## Documentation
 
-| Document | Sujet |
-| --- | --- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Notes de conception |
-| [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | État détaillé des fonctionnalités |
-| [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | Limites connues |
-| [ROADMAP.md](ROADMAP.md) | Feuille de route |
-| [BENCHMARKS.md](BENCHMARKS.md) | Résultats et méthodologie des benchmarks |
-| [SOURCES.md](SOURCES.md) | Sources de données et méthodologie de vérification |
-| [docs/fr/GUIDE_FR.md](docs/fr/GUIDE_FR.md) | Guide de démarrage rapide en français |
+<div align="center">
+
+[![ARCHITECTURE](https://img.shields.io/badge/ARCHITECTURE-design-6c5ce7?style=for-the-badge)](ARCHITECTURE.md)
+[![STATUS](https://img.shields.io/badge/IMPLEMENTATION_STATUS-%C3%A9tat-00b894?style=for-the-badge)](IMPLEMENTATION_STATUS.md)
+[![LIMITS](https://img.shields.io/badge/KNOWN_LIMITATIONS-limites-e17055?style=for-the-badge)](KNOWN_LIMITATIONS.md)
+[![ROADMAP](https://img.shields.io/badge/ROADMAP-feuille%20de%20route-fdcb6e?style=for-the-badge)](ROADMAP.md)
+[![BENCHMARKS](https://img.shields.io/badge/BENCHMARKS-mesures-0984e3?style=for-the-badge)](BENCHMARKS.md)
+[![SOURCES](https://img.shields.io/badge/SOURCES-sources%20%26%20m%C3%A9thode-636e72?style=for-the-badge)](SOURCES.md)
+[![GUIDE FR](https://img.shields.io/badge/GUIDE_FR-d%C3%A9marrage%20rapide-0984e3?style=for-the-badge)](docs/fr/GUIDE_FR.md)
+
+</div>
 
 ---
 
