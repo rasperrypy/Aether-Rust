@@ -1713,3 +1713,227 @@ async fn mobs_water_weather_gamerules_and_argument_completion() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn containers_crafting_chest_furnace_and_persistence() {
+    let dir = temp_dir("containers");
+    let port = free_port();
+    let world = dir.join("world");
+    let config = write_config(&dir, port, &world, &["Tester"]);
+    let mut server = spawn_server(&dir, config.clone());
+    assert!(wait_for_port(port).await, "server did not start: {}", log_tail(&server));
+
+    let mut alice = Client::join(port, "Tester").await;
+    alice.move_to(0.5, -60.0, 0.5).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    alice.skipped.clear();
+
+    let log = data::item_id("minecraft:oak_log").unwrap();
+    let planks = data::item_id("minecraft:oak_planks").unwrap();
+    let raw_iron = data::item_id("minecraft:raw_iron").unwrap();
+    let coal = data::item_id("minecraft:coal").unwrap();
+    let iron_ingot = data::item_id("minecraft:iron_ingot").unwrap();
+
+    // ---- 2×2 inventory crafting: logs -> planks ----
+    alice.command("give oak_log 2").await;
+    let _ = alice.wait_content(0, 5000).await;
+    // Hotbar slot 0 is window slot 36: pick up the two logs.
+    alice.container_click(0, 0, 36, 0, 0).await;
+    let c = alice.wait_content(0, 5000).await;
+    assert_eq!(c.carried, (log, 2), "logs on the cursor");
+    assert_eq!(c.slots[36], (0, 0));
+    // Drop them into the first crafting grid slot (slot 1).
+    alice.container_click(0, c.state, 1, 0, 0).await;
+    let c = alice.wait_content(0, 5000).await;
+    assert_eq!(c.slots[1], (log, 2));
+    assert_eq!(c.slots[0], (planks, 4), "crafting result preview");
+    // Take the result twice: each click consumes one log and gives 4 planks.
+    alice.container_click(0, c.state, 0, 0, 0).await;
+    let c = alice.wait_content(0, 5000).await;
+    assert_eq!(c.carried, (planks, 4));
+    assert_eq!(c.slots[1], (log, 1));
+    assert_eq!(c.slots[0], (planks, 4));
+    alice.container_click(0, c.state, 0, 0, 0).await;
+    let c = alice.wait_content(0, 5000).await;
+    assert_eq!(c.carried, (planks, 8));
+    assert_eq!(c.slots[1], (0, 0));
+    assert_eq!(c.slots[0], (0, 0));
+    // Put the planks into hotbar slot 0 and close the inventory screen.
+    alice.container_click(0, c.state, 36, 0, 0).await;
+    let c = alice.wait_content(0, 5000).await;
+    assert_eq!(c.slots[36], (planks, 8));
+    alice.close_container(0).await;
+    let c = alice.wait_content(0, 5000).await;
+    assert_eq!(c.slots[36], (planks, 8), "planks kept after closing");
+
+    // ---- Place a chest, open it, store the planks ----
+    alice.command("give chest 1").await;
+    let _ = alice.wait_content(0, 5000).await;
+    let mut w = Writer::new();
+    w.write_i16(1); // select hotbar slot 1 (chest)
+    alice.send(ids::play_serverbound::SET_CARRIED_ITEM, &w.into_inner()).await;
+    let chest_state = data::block_default("minecraft:chest").unwrap();
+    alice.skipped.clear();
+    alice.use_item_on(2, -61, 2, 1, 21).await;
+    let update = alice.wait_for(ids::play_clientbound::BLOCK_UPDATE, 5000).await.expect("chest place");
+    assert_eq!(block_update_info(&update), ((2, -60, 2), chest_state as i32));
+    // Interact with the chest block: open_screen + initial (empty) content.
+    alice.skipped.clear();
+    alice.use_item_on(2, -60, 2, 1, 23).await;
+    let open = alice.wait_for(ids::play_clientbound::OPEN_SCREEN, 5000).await.expect("open chest screen");
+    let mut r = Reader::new(&open);
+    assert_eq!(r.read_varint().unwrap(), 1, "chest window id");
+    assert_eq!(r.read_varint().unwrap(), 2, "generic 9x3 menu");
+    let _title = r.read_nbt().unwrap();
+    let c = alice.wait_content(1, 5000).await;
+    assert_eq!(c.slots.len(), 63, "chest menu slots");
+    assert!(c.slots.iter().all(|s| *s == (0, 0)));
+    // Move the 8 planks from hotbar slot 0 (window slot 54) to chest slot 0.
+    alice.container_click(1, c.state, 54, 0, 0).await;
+    let c = alice.wait_content(1, 5000).await;
+    assert_eq!(c.carried, (planks, 8));
+    alice.container_click(1, c.state, 0, 0, 0).await;
+    let c = alice.wait_content(1, 5000).await;
+    assert_eq!(c.slots[0], (planks, 8), "planks stored in chest");
+    assert_eq!(c.slots[54], (0, 0));
+    assert_eq!(c.carried, (0, 0));
+    alice.close_container(1).await;
+    alice.skipped.clear();
+    alice.command("save").await;
+    let _ = alice.wait_for(ids::play_clientbound::SYSTEM_CHAT, 5000).await;
+
+    // ---- Place a furnace, smelt raw iron ----
+    alice.skipped.clear();
+    alice.command("give furnace 1").await;
+    let _ = alice.wait_content(0, 5000).await;
+    alice.skipped.clear();
+    alice.use_item_on(3, -61, 2, 1, 31).await;
+    let update = alice.wait_for(ids::play_clientbound::BLOCK_UPDATE, 5000).await.expect("furnace place");
+    assert_eq!(block_update_info(&update).0, (3, -60, 2));
+    alice.skipped.clear();
+    alice.use_item_on(3, -60, 2, 1, 33).await;
+    let open = alice.wait_for(ids::play_clientbound::OPEN_SCREEN, 5000).await.expect("open furnace screen");
+    let mut r = Reader::new(&open);
+    assert_eq!(r.read_varint().unwrap(), 1);
+    assert_eq!(r.read_varint().unwrap(), 14, "furnace menu");
+    let _title = r.read_nbt().unwrap();
+    let c = alice.wait_content(1, 5000).await;
+    assert_eq!(c.slots.len(), 39, "furnace menu slots");
+    // Give raw iron (hotbar 1 -> window 31) and coal (hotbar 2 -> window 32).
+    alice.command("give raw_iron 1").await;
+    let _ = alice.wait_content(0, 5000).await;
+    alice.command("give coal 1").await;
+    let _ = alice.wait_content(0, 5000).await;
+    alice.container_click(1, 0, 31, 0, 0).await;
+    let c = alice.wait_content(1, 5000).await;
+    assert_eq!(c.carried, (raw_iron, 1));
+    alice.container_click(1, c.state, 0, 0, 0).await;
+    let c = alice.wait_content(1, 5000).await;
+    assert_eq!(c.slots[0], (raw_iron, 1), "input slot accepts raw iron");
+    alice.container_click(1, c.state, 32, 0, 0).await;
+    let c = alice.wait_content(1, 5000).await;
+    assert_eq!(c.carried, (coal, 1));
+    alice.container_click(1, c.state, 1, 0, 0).await;
+    let c = alice.wait_content(1, 5000).await;
+    assert_eq!(c.slots[1], (coal, 1), "fuel slot accepts coal");
+    assert!(alice.skipped.iter().any(|(id, _)| *id == ids::play_clientbound::CONTAINER_SET_DATA), "furnace properties sent");
+    // Wait for the furnace to smelt (200 ticks = 10 s at 20 TPS).
+    let mut smelted = false;
+    let deadline = Instant::now() + Duration::from_secs(16);
+    while Instant::now() < deadline {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let (id, body) = match alice.next_raw(remaining.as_millis().min(1000) as u64).await {
+            Some(pair) => pair,
+            None => continue,
+        };
+        if id == ids::play_clientbound::CONTAINER_SET_CONTENT {
+            let mut r = Reader::new(&body);
+            if r.read_varint().ok() == Some(1) {
+                let content = parse_menu_content(&body);
+                if content.slots.get(2) == Some(&(iron_ingot, 1)) {
+                    assert_eq!(content.slots[0], (0, 0), "raw iron consumed");
+                    smelted = true;
+                    break;
+                }
+            }
+        }
+        alice.skipped.push((id, body));
+    }
+    assert!(smelted, "furnace should smelt raw iron into an iron ingot; log: {}", log_tail(&server));
+    let saw_lit = alice.skipped.iter().any(|(id, body)| {
+        *id == ids::play_clientbound::BLOCK_UPDATE && {
+            let (_, state) = block_update_info(body);
+            aether_data::block_state_info(state as u32)
+                .map(|(name, props)| name == "minecraft:furnace" && props.contains("lit=true"))
+                .unwrap_or(false)
+        }
+    });
+    assert!(saw_lit, "furnace block turned lit");
+    alice.close_container(1).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+
+    // ---- Restart and verify block entities persisted ----
+    alice.skipped.clear();
+    alice.command("stop").await;
+    let _ = alice.wait_for(ids::play_clientbound::DISCONNECT, 8000).await.expect("disconnect on stop");
+    let status = server.stop_and_wait(Duration::from_secs(10)).expect("server exits");
+    assert!(status.success());
+
+    let mut server2 = spawn_server(&dir, config);
+    assert!(wait_for_port(port).await, "server did not restart: {}", log_tail(&server2));
+    let mut bob = Client::join(port, "Tester").await;
+    bob.skipped.clear();
+    bob.use_item_on(2, -60, 2, 1, 41).await;
+    let open = bob.wait_for(ids::play_clientbound::OPEN_SCREEN, 5000).await.expect("reopen chest");
+    let mut r = Reader::new(&open);
+    assert_eq!(r.read_varint().unwrap(), 1);
+    assert_eq!(r.read_varint().unwrap(), 2);
+    let c = bob.wait_content(1, 5000).await;
+    assert_eq!(c.slots[0], (planks, 8), "chest content survived restart");
+    bob.close_container(1).await;
+    bob.skipped.clear();
+    bob.use_item_on(3, -60, 2, 1, 43).await;
+    let open = bob.wait_for(ids::play_clientbound::OPEN_SCREEN, 5000).await.expect("reopen furnace");
+    let mut r = Reader::new(&open);
+    assert_eq!(r.read_varint().unwrap(), 1);
+    assert_eq!(r.read_varint().unwrap(), 14);
+    let c = bob.wait_content(1, 5000).await;
+    assert_eq!(c.slots[2], (iron_ingot, 1), "furnace output survived restart");
+    assert_eq!(c.slots[0], (0, 0));
+    bob.close_container(1).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+
+    // ---- Breaking the chest drops its contents ----
+    bob.skipped.clear();
+    bob.dig(2, -60, 2, 0, 51).await;
+    let mut dropped_items = 0;
+    let mut saw_air = false;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline && (dropped_items < 2 || !saw_air) {
+        let Some((id, body)) = bob.next_raw(500).await else { continue };
+        match id {
+            ids::play_clientbound::BLOCK_UPDATE => {
+                let (pos, state) = block_update_info(&body);
+                if pos == (2, -60, 2) && state == 0 {
+                    saw_air = true;
+                }
+            }
+            ids::play_clientbound::ADD_ENTITY => {
+                let (_eid, entity_type) = add_entity_info(&body);
+                if entity_type == data::entity_type_id("minecraft:item").unwrap() {
+                    dropped_items += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(saw_air, "chest block removed");
+    assert_eq!(dropped_items, 2, "chest item and stored planks dropped");
+
+    bob.skipped.clear();
+    bob.command("stop").await;
+    let _ = bob.wait_for(ids::play_clientbound::DISCONNECT, 8000).await.expect("disconnect on final stop");
+    let status = server2.stop_and_wait(Duration::from_secs(10)).expect("second server exits");
+    assert!(status.success());
+    let _ = std::fs::remove_dir_all(&dir);
+}
