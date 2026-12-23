@@ -111,6 +111,14 @@ Used to confirm field layouts, especially where the 26.3 captures alone were amb
   documents that 26.3 light masks are `readByteArray` (VarInt count of bytes) rather than long
   arrays: https://github.com/PrismarineJS/minecraft-data/pull/1301
 - Lighting overview: https://minecraftdocs.dev/systems/world/lighting
+- Source RCON protocol (Valve Developer Community):
+  https://developer.valvesoftware.com/wiki/Source_RCON_Protocol and Minecraft Wiki RCON summary:
+  https://minecraft.wiki/w/Server#RCON
+- Prometheus text exposition format: https://prometheus.io/docs/instrumenting/exposition_formats/
+- Redstone component behaviour (repeater delays, button press times, pressure plates, door
+  placement, TNT fuse and radius, blast chaining): Minecraft Wiki pages such as
+  https://minecraft.wiki/w/Redstone_Repeater and https://minecraft.wiki/w/TNT; properties and
+  default states come from the official 26.3 `blocks.json` report in `data/minecraft-26.3/reports/`.
 - horizon-rust protocol adapter notes on the 26.2 → 26.3 light mask change:
   https://github.com/horizon-rust/horizon/blob/main/crates/horizon-protocol/src/adapter/client_session/world.rs
 

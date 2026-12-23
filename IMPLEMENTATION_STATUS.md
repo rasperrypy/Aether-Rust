@@ -40,7 +40,7 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | Block entities, containers and crafting (chest 27 slots, furnace with lit state/progress, inventory 2×2 and table 3×3 crafting, vanilla click modes 0–4, full-window resync, block entity NBT in chunk data and packets) | Implemented, simplified, tested | Integration test `containers_crafting_chest_furnace_and_persistence` (2×2 log→planks, chest store, furnace smelt raw iron→iron ingot with lit state and properties, restart persistence, chest break drops); unit tests in `recipes.rs` and `containers.rs` |
 | Official 26.3 crafting/smelting recipes (shaped, shapeless, furnace) and item tags | Implemented, tested | TSV extracted from the official server jar; unit tests in `recipes.rs`; integration crafting/smelting |
 | Recipe book auto-fill, drag modes, double chests, special recipes, blasting/smoking/stonecutting/smithing, item components, other block entities | **Not implemented** | See `KNOWN_LIMITATIONS.md` |
-| Redstone devices: repeaters (delay 1–4, directional output), buttons (press/release), pressure plates (players and mobs), doors (two-block placement, use toggle, redstone), trapdoors, fence gates, TNT (fuse, radius-4 explosion, chain priming) | Implemented, simplified, tested | Integration test `mechanical_blocks_redstone_devices_and_tnt`: repeater delay and directional wire/lamp, side wire unpowered, button press/lamp/release, pressure plate with player movement, door placement from item, toggle, redstone open/close, trapdoor toggle/redstone, TNT redstone ignition and chain explosion |
+| Redstone devices: repeaters (delay 1–4, directional output), buttons (press/release), pressure plates (players and mobs), doors (two-block placement, use toggle, redstone), trapdoors, fence gates, TNT (fuse, radius-4 explosion, chain priming) | Implemented, simplified, tested | Integration test `mechanical_blocks_redstone_devices_and_tnt`: repeater delay and directional wire/lamp, side wire unpowered, button press/lamp/release, pressure plate with player movement, door placement from item, toggle, redstone open/close, trapdoor toggle/redstone, TNT redstone ignition and chain explosion; timer persistence in `level.dat` is code inspection only |
 | Comparators, observers, pistons, hoppers, dispensers, droppers, note blocks, rails, target blocks, daylight detectors, sculk sensors, copper bulbs | **Not implemented** | See `KNOWN_LIMITATIONS.md` |
 | Structures, ravines, full aquifers, nether, end, vanilla noise-router parity and seed compatibility | **Not implemented** | Overworld only; generator is Aether's own noise implementation (see `KNOWN_LIMITATIONS.md`) |
 
@@ -90,7 +90,7 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | --- | --- | --- |
 | Anvil region files, atomic writes | Implemented, tested | Integration restart tests; `aether-storage` unit tests |
 | Chunk `entities` (mobs, items) and `block_entities` (chests, furnaces) with items, written on save/eviction/shutdown | Implemented, simplified, tested | Restart tests in `containers_crafting_chest_furnace_and_persistence` and `hostile_mobs_ai_arrows_explosions_and_persistence` |
-| `level.dat` (time, spawn, game rules, raining/thundering, DataVersion 5023) | Implemented, tested | Integration test reads `Data.GameRules` and weather fields after restart |
+| `level.dat` (time, spawn, game rules, raining/thundering, `aether_redstone_timers`, DataVersion 5023) | Implemented, tested partially | Integration test reads `Data.GameRules` and weather fields after restart; redstone timers are code inspection only |
 | Player `.dat` (position, rotation, health, food, gamemode, inventory, selected slot) | Implemented, tested | Integration tests verify inventory and block edits after restart |
 | `world/access.json` (ops, whitelist, bans, whitelist enabled) | Implemented, tested | Integration test and `access_file_roundtrip` unit test |
 | Backups, region compaction, stats/advancements/session lock files | **Not implemented** | — |
@@ -114,4 +114,4 @@ In game (27): `ban`, `banlist`, `clear`, `deop`, `difficulty`, `fill`, `gamerule
 `give`, `help`, `kill`, `list`, `msg`, `op`, `pardon`, `save`, `say`, `seed`, `setblock`, `stop`,
 `summon`, `tell`, `time`, `tp`, `w`, `weather`, `whitelist`.
 
-Console and RCON: `stop`/`end`, `save`, `list`, `metrics`, `say <message>`, `reload`. RCON isoff by default (`rcon_enabled = false`).
+Console and RCON: `stop`/`end`, `save`, `list`, `metrics`, `say <message>`, `reload`. RCON is off by default (`rcon_enabled = false`, password required).

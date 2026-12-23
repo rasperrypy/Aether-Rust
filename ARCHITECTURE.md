@@ -64,8 +64,10 @@ Tools (`tools/protocol-generator`, `tools/registry-generator`, `tools/benchmark`
 
 ## Core loop
 
-- The core receives `Join`, `Packet`, `ReaderClosed`, `WriterFailed` and `Console` events plus a
-  Tokio interval tick (20 TPS) and a shutdown watch channel.
+- The core receives `Join`, `Packet`, `ReaderClosed`, `WriterFailed`, `Console` and `Rcon` events
+  plus a Tokio interval tick (20 TPS) and a shutdown watch channel. Console and RCON commands go
+  through `handle_command_line`, which returns the response text (printed to the log for stdin,
+  sent back to the RCON client for RCON).
 - A `Join` allocates an entity id, loads the player `.dat` if it exists, registers the player,
   sends the play entry sequence and chunks, announces the player to existing clients (player info,
   bundle delimiter, add entity, entity metadata, attributes, bundle delimiter) and broadcasts the
@@ -77,9 +79,12 @@ Tools (`tools/protocol-generator`, `tools/registry-generator`, `tools/benchmark`
   keep-alives, ticks item entities, ticks mobs (see below), ticks furnaces (burn and cook timers,
   lit block state, `container_set_property` to viewers), refreshes mob visibility every 10 ticks,
   ticks players (void damage, hunger, natural regeneration, starvation), sends queued chunk
-  batches (`tick_chunk_sending`), runs scheduled block checks, updates the weather timer, evicts
+  batches (`tick_chunk_sending`), runs scheduled block checks, ticks redstone components
+  (`tick_redstone_components`: repeater delays, button release, primed TNT and pressure plates),
+  updates the weather timer, evicts
   chunks every 100 ticks (after saving dirty chunks with their entities and block entities),
-  broadcasts time every 20 ticks, autosaves when configured and logs metrics every 60 s.
+  broadcasts time every 20 ticks, publishes a metrics snapshot to `Shared::metrics` for the
+  HTTP endpoint every 20 ticks, autosaves when configured and logs metrics every 60 s.
 - Block changes mark their chunk for relighting, notify neighbours (`on_block_changed`) and
   schedule delayed checks. Gravity blocks (`sand`, `red_sand`, `gravel`, concrete powder) fall one
   block every two ticks through air, water and plants; short grass and other listed support
@@ -91,7 +96,17 @@ Tools (`tools/protocol-generator`, `tools/registry-generator`, `tools/benchmark`
   lava hardens it (obsidian for a lava source, cobblestone for flowing lava) and lava meeting
   water turns source water into stone and flowing water into cobblestone. Redstone changes call
   `redstone_update_around`, which recomputes wire power (15 down to 0) and lamp states around the
-  change. At most 1024 delayed checks run per tick; the rest stay queued for later ticks.
+  change, then calls `update_mechanical_at` for the changed block, the wire component and lamps:
+  repeaters (input from the block behind, output only to the block in front, delayed by
+  `delay * 2` ticks in `pending_repeaters`), doors (both halves powered by either half's
+  neighbours), trapdoors, fence gates and primed TNT. `position_powered` and `source_power_to`
+  make repeaters directional; `redstone_source_power` covers redstone blocks/torches, levers,
+  buttons and pressure plates. Buttons are pressed in `handle_use_item_on` and release through
+  `pending_button_off`; pressure plates are evaluated every tick around entities and tracked in
+  `active_pressure_plates`; TNT is primed by redstone, flint and steel or an explosion (`chain_tnt`
+  in `explode_at`, radius 4) and explodes through `primed_tnt`. Pending timer maps are serialized
+  as remaining ticks in `level.dat` (`aether_redstone_timers`) on save and reloaded in `Core::new`.
+  At most 1024 delayed checks run per tick; the rest stay queued for later ticks.
 - Lighting (`crates/world/src/lighting.rs`): each chunk stores sky and block light nibble arrays
   computed with breadth-first propagation from columns/emissive blocks and the border cells of
   the four neighbour chunks. `World::relight_area` recomputes the loaded 3×3 chunks around a
@@ -136,6 +151,15 @@ Tools (`tools/protocol-generator`, `tools/registry-generator`, `tools/benchmark`
   `raining`, `thundering` and `weather_timer`, and loaded in `Core::new`. Runtime access lists are
   written to `world/access.json` after each change and on save; when the file exists it overrides
   the ops, whitelist and whitelist flag from `aether.toml`.
+- Operations live in `crates/server/src/rcon.rs` and `http.rs`. When `rcon_enabled` and a
+  password are set, `run()` spawns a Source RCON TCP server (packet = little-endian length, id,
+  type, body, two NUL bytes; type 3 auth answered with type 2, type 2 command answered with type
+  0) that forwards commands as `CoreEvent::Rcon { command, reply }` and returns the core's response
+  through a oneshot channel. When `http_metrics_bind` is set, a small HTTP task answers
+  `GET /metrics` with Prometheus text from `Shared::metrics` and 404 otherwise. `Shared::config`
+  is a `Mutex<Config>` so connection tasks read the live MOTD/limits; the console/RCON `reload`
+  command re-reads `aether.toml`, keeps restart-only fields, updates the running `Core::config`
+  and `Shared::config`, and broadcasts `ChangeDifficulty` when the difficulty changed.
 - Commands are parsed as whitespace-separated arguments in `Core::handle_command`. The command
   tree in `crates/server/src/commands.rs` is used both for the configuration-stage command tree
   sent to clients and for server-side tab completion. `/kill` and `/clear` resolve player names
@@ -260,4 +284,6 @@ native C dependency, any database.
 - Crypto keys are generated at startup per process; the encrypted verify token is compared with
   `aether_crypto::constant_time_eq`.
 - The default configuration binds to `127.0.0.1` with `online_mode = false`; operators must opt in
-  to exposure and online-mode authentication.
+  to exposure and online-mode authentication. RCON and the HTTP metrics endpoint are off by
+  default, bind to loopback addresses, and have no TLS; the RCON password is stored in clear text
+  in `aether.toml`, and `/metrics` is unauthenticated.
