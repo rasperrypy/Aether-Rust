@@ -1,0 +1,50 @@
+[
+  {
+    "name": "idle",
+    "players": 0,
+    "view_distance": 4,
+    "boot_seconds": 17.93,
+    "ram_idle_mb": 1662.6,
+    "ram_load_mb": 1665.4,
+    "cpu_idle_pct": 1.56,
+    "cpu_load_pct": 2.71,
+    "pings_ok": 10,
+    "metrics": {
+      "tps": null,
+      "mspt_avg": null,
+      "online": null
+    }
+  },
+  {
+    "name": "1p_default",
+    "players": 1,
+    "view_distance": 4,
+    "boot_seconds": 19.17,
+    "ram_idle_mb": 1665.2,
+    "ram_load_mb": 1813.1,
+    "cpu_idle_pct": 0.31,
+    "cpu_load_pct": 402.42,
+    "pings_ok": 10,
+    "metrics": {
+      "tps": null,
+      "mspt_avg": null,
+      "online": null
+    }
+  },
+  {
+    "name": "5p_default",
+    "players": 5,
+    "view_distance": 4,
+    "boot_seconds": 24.89,
+    "ram_idle_mb": 1666.9,
+    "ram_load_mb": 1826.0,
+    "cpu_idle_pct": 8.44,
+    "cpu_load_pct": 426.66,
+    "pings_ok": 10,
+    "metrics": {
+      "tps": null,
+      "mspt_avg": null,
+      "online": null
+    }
+  }
+]
