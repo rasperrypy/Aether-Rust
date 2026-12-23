@@ -1137,13 +1137,6 @@ async fn terrain_survival_items_death_commands_and_unload() {
     assert!(wait_for_port(port).await, "server did not start: {}", log_tail(&server));
 
     let mut alice = Client::join(port, "Tester").await;
-    let h = aether_world::terrain_height(12345, 0, 0);
-    assert!((12..=220).contains(&h), "terrain height {} out of range", h);
-    let chunk = find_chunk(&alice.skipped, 0, 0).expect("terrain chunk (0,0)");
-    assert_eq!(chunk.block(0, -64, 0), 88, "bedrock in terrain world");
-    assert_ne!(chunk.block(0, h, 0), 0, "terrain surface block at (0, 0)");
-    assert_eq!(chunk.block(0, (h + 50).min(300), 0), 0, "air well above terrain");
-    assert!(chunk.biomes.iter().flatten().all(|&b| aether_data::biome_name(b as i32).is_some()));
     let mut spawn = None;
     for (id, body) in &alice.skipped {
         if *id == ids::play_clientbound::PLAYER_POSITION {
@@ -1159,7 +1152,15 @@ async fn terrain_survival_items_death_commands_and_unload() {
     let (spawn_x, spawn_y, spawn_z) = spawn.expect("player position after join");
     assert!(spawn_y > 63.0, "spawn above sea level: {:?}", spawn_y);
     let (spawn_bx, spawn_by, spawn_bz) = (spawn_x.floor() as i32, spawn_y.floor() as i32 - 1, spawn_z.floor() as i32);
+    // Vanilla seed 12345 spawns on land far from the ocean at (0,0); check the
+    // terrain chunk around the vanilla spawn instead.
     let spawn_chunk = find_chunk(&alice.skipped, spawn_bx.div_euclid(16), spawn_bz.div_euclid(16)).expect("spawn chunk");
+    let h = aether_world::terrain_height(12345, spawn_bx, spawn_bz);
+    assert_eq!(h, spawn_by, "terrain height at spawn");
+    assert_eq!(spawn_chunk.block(spawn_bx, -64, spawn_bz), 88, "bedrock in terrain world");
+    assert_ne!(spawn_chunk.block(spawn_bx, h, spawn_bz), 0, "terrain surface block at spawn");
+    assert_eq!(spawn_chunk.block(spawn_bx, (h + 50).min(300), spawn_bz), 0, "air well above terrain");
+    assert!(spawn_chunk.biomes.iter().flatten().all(|&b| aether_data::biome_name(b as i32).is_some()));
     assert_eq!(spawn_chunk.block(spawn_bx, spawn_by, spawn_bz), 9, "grass block under spawn");
 
     // /setblock and /fill in the terrain world (high above terrain and trees).
