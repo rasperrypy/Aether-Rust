@@ -2516,8 +2516,10 @@ async fn mechanical_blocks_redstone_devices_and_tnt() {
     let tnt = data::block_default("minecraft:tnt").unwrap() as i32;
     alice.command("setblock -4 -59 4 stone").await;
     assert!(wait_block_update(&mut alice, 5000, |p, s| p == (-4, -59, 4) && s == stone).await.is_some());
-    alice.command("setblock -4 -58 9 stone").await;
-    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (-4, -58, 9) && s == stone).await.is_some());
+    // At (-4, -58, 8) the stone is outside the first blast (radius 4) but
+    // inside the guaranteed core (radius - 1) of the chained TNT blast.
+    alice.command("setblock -4 -58 8 stone").await;
+    assert!(wait_block_update(&mut alice, 5000, |p, s| p == (-4, -58, 8) && s == stone).await.is_some());
     alice.command("setblock -4 -60 4 tnt").await;
     assert!(wait_block_update(&mut alice, 5000, |p, s| p == (-4, -60, 4) && s == tnt).await.is_some());
     alice.command("setblock -4 -60 6 tnt").await;
@@ -2526,7 +2528,7 @@ async fn mechanical_blocks_redstone_devices_and_tnt() {
     alice.command("setblock -5 -60 4 redstone_block").await;
     assert!(wait_block_update(&mut alice, 10000, |p, s| p == (-4, -60, 4) && s == 0).await.is_some(), "ignited TNT disappears after its fuse; log: {}", log_tail(&server));
     assert!(wait_block_update(&mut alice, 10000, |p, s| p == (-4, -59, 4) && s == 0).await.is_some(), "first explosion removes the stone above TNT");
-    assert!(wait_block_update(&mut alice, 10000, |p, s| p == (-4, -58, 9) && s == 0).await.is_some(), "chained TNT explodes and removes the far stone; log: {}", log_tail(&server));
+    assert!(wait_block_update(&mut alice, 10000, |p, s| p == (-4, -58, 8) && s == 0).await.is_some(), "chained TNT explodes and removes the far stone; log: {}", log_tail(&server));
 
     alice.skipped.clear();
     alice.command("stop").await;
