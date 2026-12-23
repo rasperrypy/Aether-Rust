@@ -212,6 +212,9 @@ impl Core {
             .collect();
         let mut weather = 0u8;
         let mut weather_timer = 0u64;
+        let mut pending_button_off: HashMap<(i32, i32, i32), u64> = HashMap::new();
+        let mut pending_repeaters: HashMap<(i32, i32, i32), u64> = HashMap::new();
+        let mut primed_tnt: HashMap<(i32, i32, i32), u64> = HashMap::new();
         if let Ok(root) = storage::read_gzip_nbt(&level_path) {
             if let Some(data) = storage::level_data(&root) {
                 if let Some(rules) = data.get_compound("GameRules") {
@@ -224,6 +227,22 @@ impl Core {
                 if data.get_bool("raining").unwrap_or(false) {
                     weather = if data.get_bool("thundering").unwrap_or(false) { 2 } else { 1 };
                     weather_timer = data.get_i64("weather_timer").unwrap_or(0).max(0) as u64;
+                }
+                if let Some(timers) = data.get_compound("aether_redstone_timers") {
+                    let lists = [
+                        ("buttons", &mut pending_button_off),
+                        ("repeaters", &mut pending_repeaters),
+                        ("tnt", &mut primed_tnt),
+                    ];
+                    for (key, target) in lists {
+                        let Some(list) = timers.get(key).and_then(|t| t.as_list()) else { continue };
+                        for tag in list {
+                            let Some(c) = tag.as_compound() else { continue };
+                            let (Some(x), Some(y), Some(z)) = (c.get_i32("x"), c.get_i32("y"), c.get_i32("z")) else { continue };
+                            let remaining = c.get_i64("t").unwrap_or(0).max(0) as u64;
+                            target.insert((x, y, z), remaining);
+                        }
+                    }
                 }
             }
         }
@@ -268,11 +287,36 @@ impl Core {
             chunk_be_versions: HashMap::new(),
             chunk_be_clock: 0,
             config_path,
-            pending_button_off: HashMap::new(),
-            pending_repeaters: HashMap::new(),
-            primed_tnt: HashMap::new(),
+            pending_button_off,
+            pending_repeaters,
+            primed_tnt,
             active_pressure_plates: HashSet::new(),
         }
+    }
+
+    /// Serializes pending button releases, repeater delays and TNT fuses as
+    /// remaining ticks, for `level.dat` (`aether_redstone_timers`).
+    fn timers_tag(&self) -> Tag {
+        let now = self.tick_count;
+        let encode = |map: &HashMap<(i32, i32, i32), u64>| -> Tag {
+            let mut list = Vec::new();
+            let mut entries: Vec<_> = map.iter().collect();
+            entries.sort();
+            for (&(x, y, z), &due) in entries {
+                let mut c = Compound::new();
+                c.insert("x", Tag::Int(x));
+                c.insert("y", Tag::Int(y));
+                c.insert("z", Tag::Int(z));
+                c.insert("t", Tag::Long(due.saturating_sub(now) as i64));
+                list.push(Tag::Compound(c));
+            }
+            Tag::List(list)
+        };
+        let mut root = Compound::new();
+        root.insert("buttons", encode(&self.pending_button_off));
+        root.insert("repeaters", encode(&self.pending_repeaters));
+        root.insert("tnt", encode(&self.primed_tnt));
+        Tag::Compound(root)
     }
 
     /// Main loop: handles events, ticks at 20 TPS and stops on shutdown.
@@ -5551,6 +5595,7 @@ impl Core {
         };
         let raining = Tag::Byte(if self.weather >= 1 { 1 } else { 0 });
         let thundering = Tag::Byte(if self.weather == 2 { 1 } else { 0 });
+        let redstone_timers = self.timers_tag();
         let root = if self.level_path.exists() {
             storage::read_gzip_nbt(&self.level_path).unwrap_or_else(|_| {
                 storage::default_level_root(
@@ -5578,6 +5623,7 @@ impl Core {
             data.insert("raining", raining);
             data.insert("thundering", thundering);
             data.insert("weather_timer", Tag::Long(self.weather_timer as i64));
+            data.insert("aether_redstone_timers", redstone_timers.clone());
         } else {
             let mut data = Compound::new();
             data.insert("Time", Tag::Long(self.world.time));
@@ -5586,6 +5632,7 @@ impl Core {
             data.insert("raining", raining);
             data.insert("thundering", thundering);
             data.insert("weather_timer", Tag::Long(self.weather_timer as i64));
+            data.insert("aether_redstone_timers", redstone_timers);
             root.insert("Data", Tag::Compound(data));
         }
         if let Err(e) = storage::write_gzip_nbt_atomic(&self.level_path, "", &root) {
