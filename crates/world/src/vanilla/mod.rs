@@ -14,3 +14,22 @@ pub mod density;
 pub mod rng;
 pub mod noise;
 pub mod volume;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use density::Worldgen;
+
+static WORLDGEN_CACHE: OnceLock<Mutex<HashMap<i64, Arc<Worldgen>>>> = OnceLock::new();
+
+/// Builds (once per seed) the vanilla overworld noise router for `seed`.
+pub fn worldgen_for_seed(seed: i64) -> Arc<Worldgen> {
+    let cache = WORLDGEN_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut map = cache.lock().expect("worldgen cache lock");
+    if let Some(wg) = map.get(&seed) {
+        return Arc::clone(wg);
+    }
+    let wg = Arc::new(Worldgen::new(seed));
+    map.insert(seed, Arc::clone(&wg));
+    wg
+}
