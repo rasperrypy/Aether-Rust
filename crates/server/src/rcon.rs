@@ -70,7 +70,7 @@ async fn handle(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<(
         let payload = String::from_utf8_lossy(&body[8..body.len().saturating_sub(2)]).to_string();
         match kind {
             TYPE_AUTH => {
-                let expected = shared.config().rcon_password;
+                let expected = shared.config().rcon_password.clone();
                 let ok = !expected.is_empty() && payload == expected;
                 authed = ok;
                 let reply_id = if ok { id } else { -1 };

@@ -2,7 +2,7 @@
 
 > Un serveur Minecraft: Java Edition 26.3 natif en Rust, sans Java à l'exécution.
 
-[![Rust](https://img.shields.io/badge/Rust-1.85%2B-orange?logo=rust&logoColor=white)](rust-toolchain.toml)
+[![Rust vs Java](https://img.shields.io/badge/Rust%20vs%20Java-f74c00%20%7C%205382a1?logo=rust&logoColor=white)](#-rust-vs-java)
 [![Minecraft](https://img.shields.io/badge/Minecraft-Java%2026.3-3c8527?logo=minecraft&logoColor=white)](https://www.minecraft.net)
 [![Protocol](https://img.shields.io/badge/protocol-777-6c5ce7)](https://wiki.vg/Protocol)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
