@@ -1806,7 +1806,9 @@ async fn containers_crafting_chest_furnace_and_persistence() {
     // ---- Place a furnace, smelt raw iron ----
     alice.skipped.clear();
     alice.command("give furnace 1").await;
-    let _ = alice.wait_content(0, 5000).await;
+    let c = alice.wait_content(0, 5000).await;
+    assert_eq!(c.slots[37], (data::item_id("minecraft:furnace").unwrap(), 1), "furnace in hotbar slot 1: {:?}", &c.slots[36..40]);
+    assert_eq!(c.slots[38], (0, 0));
     alice.skipped.clear();
     alice.use_item_on(3, -61, 2, 1, 31).await;
     let update = alice.wait_for(ids::play_clientbound::BLOCK_UPDATE, 5000).await.expect("furnace place");
