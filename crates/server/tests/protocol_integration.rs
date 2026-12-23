@@ -2027,8 +2027,10 @@ async fn fluids_and_redstone_lite() {
     assert!(got.is_some(), "lamp turns off without power");
 
     // ---- Lever toggling ----
-    alice.command("setblock 0 -60 1 lever").await;
-    let _ = wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 1) && s == data::block_default("minecraft:lever").unwrap() as i32).await;
+    let lever_off = data::block_state("minecraft:lever", &[("face", "floor"), ("facing", "north"), ("powered", "false")]).unwrap() as i32;
+    alice.command("setblock 0 -60 1 lever[face=floor,facing=north,powered=false]").await;
+    let got = wait_block_update(&mut alice, 5000, |p, s| p == (0, -60, 1) && s == lever_off).await;
+    assert!(got.is_some(), "lever placed off");
     alice.command("setblock 1 -60 1 redstone_wire").await;
     let _ = wait_block_update(&mut alice, 5000, |p, s| p == (1, -60, 1) && s == wire_state(0, "none", "none", "none", "side")).await;
     alice.command("setblock 2 -60 1 redstone_lamp").await;
