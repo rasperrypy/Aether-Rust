@@ -53,7 +53,7 @@ Paper, Spigot, Fabric ou vanilla derrière lui.
 
 [![GitHub stats](https://github-readme-stats.vercel.app/api?username=rasperrypy&repo=freebuff-local-project&show_icons=true&hide_title=true&hide=issues&theme=tokyonight)](.) [![Top langages](https://github-readme-stats.vercel.app/api/top-langs/?username=rasperrypy&repo=freebuff-local-project&layout=compact&hide_title=true&theme=tokyonight)](.)
 
-[![Streak](https://streak-stats.demolab.com?user=rasperrypy&theme=tokyonight&hide_border=true)](.) [![Activity](https://github-readme-activity-graph.vercel.app/graph?username=rasperrypy&theme=tokyo-night&hide_border=true)](.)
+[![Streak](https://streak-stats.demolab.com?user=rasperrypy&theme=tokyonight&hide_border=true)](.) [![Activity](https://github-profile-summary-cards.vercel.app/api/cards/profile-details?username=rasperrypy&theme=tokyonight)](.)
 
 </div>
 
