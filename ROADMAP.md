@@ -63,19 +63,29 @@ simplifications listed in `KNOWN_LIMITATIONS.md`; **Planned** = not implemented.
    and mobs plus item entities are saved to and reloaded from chunk NBT. No pathfinding,
    knockback, equipment, variants or explosion packet.
 5. **Redstone and mechanical blocks**, scheduled block/fluid ticks, lava flow, water source
-   regeneration and drying — **Partial**: scheduled block checks (gravity, water, lava, plants),
-   water spread with drying and infinite source creation, lava spread with obsidian/cobblestone/
-   stone hardening, and redstone-lite (wire power 15→0, lever, redstone torch, redstone block,
-   redstone lamp). No repeaters, comparators, pistons, doors, buttons, pressure plates, TNT,
-   hoppers, dispensers or note blocks.
+   regeneration and drying — **Done (simplified)** for the planned subset: scheduled block checks
+   (gravity, water, lava, plants), water spread with drying and infinite source creation, lava
+   spread with obsidian/cobblestone/stone hardening, redstone wire power 15→0, lever, redstone
+   torch, redstone block, redstone lamp, repeaters (delay 1–4, output only to the block in front,
+   scheduled switch), buttons (press on use, 20 ticks stone / 30 ticks wood), pressure plates
+   (players and mobs, always power 15), doors (two-block placement from the item, use toggle,
+   redstone opens and closes), trapdoors and fence gates (use toggle, redstone opens and closes),
+   and TNT (ignited by redstone or flint and steel, 80-tick fuse, radius-4 explosion, chain
+   priming; explosions deal player damage but have no packet, particles or sound). No comparators,
+   observers, pistons, hoppers, dispensers, droppers, note blocks, rails, target blocks or copper
+   bulbs; timers (pressed buttons, repeater delays, TNT fuses) are not saved across restarts.
 6. **More worldgen and dimensions**: structures, ravines and full aquifers, full vanilla
    noise-router parity so seeds match vanilla, nether and end with dimension switching. —
    **Planned**.
 7. **Operations and scale** — **Partial**: encoded chunk packet cache (validated per chunk block/
-   light version and block entity version) and chunk batch flow control (`ChunkBatchReceived`
-   chunks per tick, at most four unacknowledged batches, timeout for clients that never answer).
-   Live config reload, RCON or HTTP metrics, permission groups, load testing, CI and Linux/macOS
-   validation remain **Planned**.
+   light version and block entity version), chunk batch flow control (`ChunkBatchReceived`
+   chunks per tick, at most four unacknowledged batches, timeout for clients that never answer),
+   live configuration reload (`reload` on the console or RCON: MOTD, max players, difficulty,
+   default gamemode, autosave, keep-alive timeout and passive spawning; restart-only settings are
+   kept and logged), minimal Source RCON server (`rcon_*` config keys), optional Prometheus-style
+   HTTP endpoint (`http_metrics_bind`, `GET /metrics`), and a GitHub Actions CI workflow
+   (`.github/workflows/ci.yml`, Ubuntu and Windows build, tests and clippy). Permission groups,
+   load testing and Linux/macOS validation remain **Planned**.
 
 ## Out of scope for now
 
