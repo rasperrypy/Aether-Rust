@@ -6,7 +6,9 @@
 //! structures and decorations are still handled by Aether's own generator and
 //! are documented in `KNOWN_LIMITATIONS.md`.
 
+pub mod biome;
 pub mod data;
+pub mod density;
 pub mod rng;
 pub mod noise;
 pub mod volume;

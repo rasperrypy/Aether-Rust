@@ -39,19 +39,9 @@ impl Spline {
     fn sample_scalar(&self, wg: &Worldgen, x: i32, y: i32, z: i32) -> f32 {
         match self {
             Spline::Constant(v) => *v,
-            Spline::Multipoint { coordinate, locations, derivatives, values } => {
+            Spline::Multipoint { coordinate, .. } => {
                 let input = wg.sample(*coordinate, x, y, z);
                 sample_multipoint(self, input, |s, c| s.sample_scalar(wg, x, y, z))
-            }
-        }
-    }
-
-    fn sample_buffered(&self, coords: &HashMap<usize, DensityBuffer>, index: usize) -> f32 {
-        match self {
-            Spline::Constant(v) => *v,
-            Spline::Multipoint { coordinate, locations, derivatives, values } => {
-                let input = coords[coordinate].get(index);
-                sample_multipoint(self, input, |s, i| s.sample_buffered(coords, i))
             }
         }
     }
@@ -761,7 +751,7 @@ impl Worldgen {
         z: i32,
     ) -> f32 {
         let upper = self.sample(upper_bound, x, 0, z);
-        let top_y = floor_i32(upper / cell_height as f32) * cell_height;
+        let top_y = (upper / cell_height as f32).floor() as i32 * cell_height;
         if top_y <= lower_bound {
             return lower_bound as f32;
         }
@@ -953,11 +943,7 @@ impl Worldgen {
                             let base_noise_x = volume.block_x(ix) as f64 * *xz_scale;
                             for iy in 0..volume.size_y {
                                 let noise_x = base_noise_x + out.get(index) as f64;
-                                let noise_y = volume.block_y(iy) as f64 * (if shift_y.is_some() {
-                                    *y_scale
-                                } else {
-                                    0.0
-                                });
+                                let noise_y = volume.block_y(iy) as f64 * *y_scale;
                                 let noise_z = base_noise_z + shift_z_buf.get(index) as f64;
                                 out.set(index, stack.get(noise_x, noise_y, noise_z));
                                 index += 1;
@@ -1223,6 +1209,106 @@ impl Worldgen {
         let mut buffer = DensityBuffer::new(volume.size());
         self.sample_volume(id, &mut buffer, volume);
         buffer
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_close(got: f32, want: f32, label: &str) {
+        let tolerance = 1.0e-6f32 * want.abs().max(1.0);
+        assert!(
+            (got - want).abs() <= tolerance,
+            "{label}: got {got} ({:08x}) want {want} ({:08x})",
+            got.to_bits(),
+            want.to_bits()
+        );
+    }
+
+    #[test]
+    fn router_scalar_samples_match_vanilla_26_3() {
+        let wg = Worldgen::new(12345);
+        let temperature = [
+            (-0.0215873718f32, (0, 0, 0)),
+            (-0.0274365749, (12, 64, -7)),
+            (-0.0987319276, (137, 96, 252)),
+            (0.124103323, (-529, -31, 301)),
+        ];
+        for (want, (x, y, z)) in temperature {
+            assert_close(wg.sample(wg.router.temperature, x, y, z), want, "temperature");
+        }
+        let continents = [
+            (-0.399123698f32, (0, 0, 0)),
+            (-0.380524218, (12, 64, -7)),
+            (-0.287205249, (137, 96, 252)),
+            (0.279425651, (-529, -31, 301)),
+        ];
+        for (want, (x, y, z)) in continents {
+            assert_close(wg.sample(wg.router.continents, x, y, z), want, "continents");
+        }
+        let depth = [
+            (0.376249969f32, (0, 0, 0)),
+            (-0.123750031, (12, 64, -7)),
+            (-0.373750031, (137, 96, 252)),
+            (1.12398684, (-529, -31, 301)),
+        ];
+        for (want, (x, y, z)) in depth {
+            assert_close(wg.sample(wg.router.depth, x, y, z), want, "depth");
+        }
+        let ridges = [
+            (0.156916246f32, (0, 0, 0)),
+            (0.286558300, (12, 64, -7)),
+            (0.109951586, (137, 96, 252)),
+            (-0.276998341, (-529, -31, 301)),
+        ];
+        for (want, (x, y, z)) in ridges {
+            assert_close(wg.sample(wg.router.ridges, x, y, z), want, "ridges");
+        }
+        let final_density = [
+            (-0.0230753906f32, (0, 0, 0)),
+            (-0.117481150, (12, 64, -7)),
+            (-0.413447529, (137, 96, 252)),
+            (0.125201479, (-529, -31, 301)),
+        ];
+        for (want, (x, y, z)) in final_density {
+            assert_close(wg.sample(wg.router.final_density, x, y, z), want, "final_density");
+        }
+        let chunk_surface = [
+            (32.0f32, (0, 0, 0)),
+            (32.0, (12, 64, -7)),
+            (32.0, (137, 96, 252)),
+            (103.5, (-529, -31, 301)),
+        ];
+        for (want, (x, y, z)) in chunk_surface {
+            assert_close(
+                wg.sample(wg.router.chunk_surface_level, x, y, z),
+                want,
+                "chunk_surface_level",
+            );
+        }
+    }
+
+    #[test]
+    fn final_density_volume_matches_vanilla_26_3_bits() {
+        let wg = Worldgen::new(12345);
+        let volume = Volume::new(16, 384, 16, 0, -64, 0);
+        let buffer = wg.sample_named_volume(wg.router.final_density, &volume);
+        let checks = [
+            (0usize, 0x3d19_872au32),
+            (12800, 0xbe20_6d64),
+            (98303, 0xbccc_c1e0),
+            (58234, 0xbeea_aaab),
+        ];
+        for (index, want_bits) in checks {
+            let got = buffer.get(index);
+            assert_eq!(
+                got.to_bits(),
+                want_bits,
+                "index {index}: got {got} want {}",
+                f32::from_bits(want_bits)
+            );
+        }
     }
 }
 

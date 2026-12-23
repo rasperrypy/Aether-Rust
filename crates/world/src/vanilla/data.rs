@@ -7,6 +7,7 @@ use serde_json::Value;
 
 pub const OVERWORLD_SETTINGS: &str = include_str!("../../../../data/minecraft-26.3/worldgen/noise_settings/overworld.json");
 pub const BIOME_PARAMETERS: &str = include_str!("../../../../data/minecraft-26.3/worldgen/biome_parameters.tsv");
+pub const BIOME_REFERENCE: &str = include_str!("../../../../data/minecraft-26.3/worldgen/biome_reference.tsv");
 
 pub fn density_function_json(name: &str) -> &'static str {
     match name {
