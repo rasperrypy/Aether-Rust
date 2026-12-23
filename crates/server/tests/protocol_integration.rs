@@ -1252,14 +1252,16 @@ async fn terrain_survival_items_death_commands_and_unload() {
     let _ = bob.wait_for(ids::play_clientbound::PLAYER_COMBAT_KILL, 5000).await.expect("bob killed");
     assert!(bob.took(ids::play_clientbound::SET_HEALTH).is_some(), "bob received health 0 before the kill message");
 
-    // Walk far away: chunks outside the new view are unloaded.
+    // Walk far away from the vanilla spawn: chunks outside the new view are unloaded.
     let mut forgot = 0;
-    let mut ix = 4;
-    while ix <= 48 && forgot == 0 {
-        alice.move_to(ix as f64, (h + 1) as f64, 0.5).await;
-        let deadline = Instant::now() + Duration::from_millis(300);
-        while Instant::now() < deadline {
-            match alice.next_raw(50).await {
+    for step in 1..=4 {
+        if forgot > 0 {
+            break;
+        }
+        alice.move_to((spawn_bx + step * 16) as f64, (h + 1) as f64, spawn_bz as f64 + 0.5).await;
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline && forgot == 0 {
+            match alice.next_raw(100).await {
                 Some((id, body)) => {
                     if id == ids::play_clientbound::FORGET_LEVEL_CHUNK {
                         forgot += 1;
@@ -1267,14 +1269,9 @@ async fn terrain_survival_items_death_commands_and_unload() {
                         alice.skipped.push((id, body));
                     }
                 }
-                None => {
-                    if forgot > 0 {
-                        break;
-                    }
-                }
+                None => {}
             }
         }
-        ix += 4;
     }
     assert!(forgot > 0, "moving away must unload old chunks");
 
