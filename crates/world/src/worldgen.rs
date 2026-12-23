@@ -152,7 +152,7 @@ impl Biome {
     }
 
     pub fn id(self) -> u16 {
-        data::biome_id(self.name()).unwrap_or(data::biome_id("minecraft:plains").unwrap_or(41)) as u16
+        data::biome_id(self.name()).expect("Biome table name must be registered in aether-data") as u16
     }
 
     fn is_mountain(self) -> bool {
@@ -281,7 +281,8 @@ pub fn column_info(seed: i64, wx: i32, wz: i32) -> ColumnInfo {
     let qz = wz.div_euclid(4);
     let target = wg.climate_target_scalar(qx, qy, qz);
     let name = vanilla::biome::find_biome(&target);
-    let biome = Biome::from_name(name).unwrap_or(Biome::Plains);
+    let biome = Biome::from_name(name)
+        .unwrap_or_else(|| panic!("vanilla biome name not present in Biome table: {name}"));
     ColumnInfo {
         height,
         biome,
@@ -326,7 +327,8 @@ pub fn is_spawn_biome(biome: Biome) -> bool {
     )
 }
 
-/// Finds a grassy, dry spawn column near the origin using vanilla climate.
+/// Aether's own spawn search: finds a grassy, dry column near the origin using
+/// vanilla climate. This is not vanilla's `spawn_target` / `/locate` spawn logic.
 pub fn find_spawn_column(seed: i64, ids: &KnownIds) -> (i32, i32, i32) {
     let wg = vanilla::worldgen_for_seed(seed);
     let step = 64i32;
@@ -710,7 +712,7 @@ pub fn generate_chunk(cx: i32, cz: i32, ids: &KnownIds, seed: i64) -> Chunk {
             ColumnInfo { height: 64, biome: Biome::Plains, temperature: 0.0, ruggedness: 0.5 };
             256
         ],
-        biomes: vec![data::biome_id("minecraft:plains").unwrap_or(41) as u16; SECTIONS * 64],
+        biomes: vec![data::biome_id("minecraft:plains").expect("plains biome registered") as u16; SECTIONS * 64],
     };
     gen.load_base(base);
     gen.apply_surface();
@@ -785,7 +787,8 @@ impl Gen {
                 let z4 = (zz >> 2) as usize;
                 let y4 = ((top_solid.max(MIN_Y) - MIN_Y) >> 2).clamp(0, 95) as usize;
                 let biome_name = base.biomes[y4 + (x4 + z4 * 4) * 96];
-                let biome = Biome::from_name(biome_name).unwrap_or(Biome::Plains);
+                let biome = Biome::from_name(biome_name)
+                    .unwrap_or_else(|| panic!("vanilla biome name not present in Biome table: {biome_name}"));
                 self.columns[column] = ColumnInfo {
                     height: top_solid,
                     biome,
@@ -800,7 +803,9 @@ impl Gen {
             for z4 in 0..4usize {
                 for x4 in 0..4usize {
                     let name = base.biomes[y4 + (x4 + z4 * 4) * 96];
-                    let id = data::biome_id(name).unwrap_or(41) as u16;
+                    let id = data::biome_id(name)
+                        .unwrap_or_else(|| panic!("vanilla biome not registered in aether-data: {name}"))
+                        as u16;
                     self.biomes[section * 64 + local_y4 * 16 + z4 * 4 + x4] = id;
                 }
             }
