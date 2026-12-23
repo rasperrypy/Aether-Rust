@@ -17,7 +17,9 @@ Paper, Spigot ou Fabric.
   arbres et plantes par biome, glace), placement et casse de blocs, chute des blocs de gravité (sable, gravier,
   béton en poudre), lumière dynamique (ciel et blocs : torches, lave, glowstone, lampes, ...),
   eau et lave simplifiées (écoulement 7/3 blocs, assèchement, source infinie, obsidienne/cobblestone/
-  pierre au contact eau-lave), redstone simplifiée (fil de redstone, levier, torche, bloc, lampe),
+  pierre au contact eau-lave), redstone et mécanismes simplifiés (fil de redstone, levier, torche,
+  bloc, lampe, répéteurs avec délai 1–4 et sortie directionnelle, boutons, plaques de pression,
+  portes posées en deux blocs, trappes, portails et TNT avec mèche et explosion en chaîne),
   conteneurs et artisanat (grille 2×2 de l'inventaire, établi 3×3, coffre 27 cases, fourneau
   avec cuisson, carburant, état allumé et barres de progression, protocole de clic vanilla,
   recettes de craft et de cuisson officielles 26.3), 27 commandes, plusieurs joueurs, créatures
@@ -29,7 +31,9 @@ Paper, Spigot ou Fabric.
   incluses), données joueur `.dat`, `access.json` (ops, whitelist, bannissements persistants),
   sauvegarde automatique, arrêt propre (`/stop`, console, Ctrl+C), persistance après redémarrage,
   déchargement des chunks, cache d'encodage des chunks et contrôle de flux par lots
-  (`chunk_batch_received`). Mécaniques de survie simplifiées : chute, vide, faim, régénération,
+  (`chunk_batch_received`), console et serveur RCON Source optionnel (authentification et
+  commandes), rechargement à chaud de la configuration (`reload`), métriques Prometheus HTTP
+  optionnelles sur `/metrics`. Mécaniques de survie simplifiées : chute, vide, faim, régénération,
   mort, réapparition, objets au sol ramassables, attaque au corps à corps.
 - **Implémenté mais non vérifié de bout en bout** : le mode en ligne (RSA-1024, AES-128/CFB8,
   vérification `hasJoined` via HTTPS). Testé uniquement par tests unitaires.
@@ -39,10 +43,10 @@ Paper, Spigot ou Fabric.
   coffre/fourneau/établi (panneaux, hoppers, dispensateurs, ...), physique et collisions
   complètes des joueurs, armure/effets, composants d'objet, coffres doubles, recettes spéciales
   et autres stations (fumoir, souffleur, tailleur de pierre, table de forge), drag dans les
-  inventaires, redstone au-delà de fil/levier/torche/bloc/lampe (répéteurs, comparateurs,
-  pistons, portes, boutons, plaques, TNT), explosions sans paquet visuel ni sons, ticks de blocs
-  planifiés non sauvegardés, chat signé, rechargement à chaud de la config, RCON, métriques HTTP,
-  permissions avancées.
+  inventaires, redstone au-delà de la douzaine d'appareils gérés (comparateurs, observateurs,
+  pistons, hoppers, distributeurs, droppers, blocs musicaux, rails, cibles, dalles de cuivre,
+  détecteurs), explosions sans paquet visuel ni sons, ticks de blocs planifiés non sauvegardés
+  (hors minuteurs redstone), chat signé, permissions avancées (groupes), tests de charge.
 - **Important** : le client officiel vanilla 26.3 n'a **pas** été lancé contre ce serveur dans
   l'environnement de développement. La compatibilité repose sur les rapports officiels du
   générateur de données 26.3, sur des captures de paquets d'un serveur vanilla 26.3 (les paquets de
@@ -71,7 +75,13 @@ Connectez ensuite un client 26.3 sur `127.0.0.1:25565`.
 
 ## Commandes
 
-Console (entrée standard) : `stop`, `save`, `list`, `metrics`, `say <message>`.
+Console (entrée standard) : `stop`, `save`, `list`, `metrics`, `say <message>`, `reload`. Les mêmes
+commandes sont disponibles par RCON quand `rcon_enabled = true` avec un `rcon_password` non vide
+(`rcon_bind`, par défaut `127.0.0.1:25575`). `http_metrics_bind` (vide par défaut) expose
+`GET /metrics` au format texte Prometheus. `reload` relit `aether.toml` et applique le MOTD, le
+nombre maximal de joueurs, la difficulté, le mode de jeu par défaut, la sauvegarde automatique,
+le délai de keep-alive et l'apparition des créatures passives ; les réglages qui demandent un
+redémarrage sont conservés et signalés dans le journal.
 
 En jeu (27) : `/help`, `/list`, `/say <message>`, `/seed`, `/time query|set|add <valeur>`,
 `/tp <joueur> | <cible> | <x> <y> <z> | <joueur> <x> <y> <z>`, `/gamemode <mode> [joueur]`,
@@ -115,7 +125,10 @@ redémarrage, gravité du sable (y compris à travers l'eau), écoulement de l'e
 coffre, fourneau (cuisson, état allumé, propriétés) et persistance des entités de bloc,
 écoulement de la lave, assèchement et source infinie d'eau, obsidienne/pierre au contact
 eau-lave, fil de redstone, levier et lampe, créatures hostiles (poursuite, attaque, flèches du
-squelette, explosion du creeper) et rechargement des créatures sauvegardées depuis les chunks.
+squelette, explosion du creeper) et rechargement des créatures sauvegardées depuis les chunks,
+répéteurs (délai et direction), boutons, plaques de pression, portes (pose, usage, redstone),
+trappes, TNT (amorçage par redstone et explosion en chaîne), rechargement à chaud de la config,
+authentification et commandes RCON, et endpoint HTTP `/metrics`.
 
 ## Limites principales
 
@@ -146,22 +159,35 @@ squelette, explosion du creeper) et rechargement des créatures sauvegardées de
   26.3, sans recettes spéciales ni fumoir/souffleur/tailleur de pierre/table de forge ; pas de
   drag, de coffre double ni de book de recettes automatique. Carburants de fourneau dans une
   petite table écrite à la main ; pas d'armure, d'effets, de nourriture consommable ni d'outils.
-- Redstone limitée au fil, au levier, à la torche, au bloc et à la lampe de redstone ; pas de
-  répéteurs, comparateurs, pistons, portes, boutons, plaques, TNT ni hoppers.
+- Redstone et mécanismes simplifiés : fil, levier, torche, bloc, lampe, répéteurs (délai 1–4,
+  sortie uniquement vers le bloc devant, pas de verrouillage), boutons (20 ticks pierre, 30 ticks
+  bois), plaques de pression (tous types, puissance toujours 15), portes (pose en deux blocs,
+  charnière à gauche), trappes, portails et TNT (mèche 80 ticks, explosion rayon 4, chaîne). Pas
+  de comparateurs, observateurs, pistons, hoppers, distributeurs, droppers, blocs musicaux,
+  rails, cibles ni dalles de cuivre ; le pouvoir ne traverse pas les blocs pleins, les torches
+  ne s'éteignent pas sous tension et la sélection reste le bloc entier. Les minuteurs en cours
+  (boutons, répéteurs, TNT) sont sauvegardés dans `level.dat` (`aether_redstone_timers`).
 - Les joueurs ne subissent aucune collision ; les déplacements des autres joueurs et des
   créatures sont transmis sous forme d'instantanés (`TeleportEntity`) aux joueurs proches, sans
   interpolation.
-- Seuls les chunks modifiés sont sauvegardés ; les chunks non modifiés sont régénérés. Les
-  créatures et objets au sol ne sont pas sauvegardés. Les chunks hors de la vue des joueurs sont
+- Seuls les chunks modifiés sont sauvegardés (avec leurs créatures, objets au sol et entités de
+  bloc) ; les chunks non modifiés sont régénérés. Les chunks hors de la vue des joueurs sont
   déchargés de la mémoire après sauvegarde.
 - Météo : état et minuterie (sauvegardés dans `level.dat`) seulement, sans particules, sons,
   éclairs ni cycle naturel.
-- Listes d'accès persistantes dans `world/access.json` (prioritaires sur `aether.toml`) ; le
-  reste de la configuration n'est pas rechargeable à chaud.
+- Listes d'accès persistantes dans `world/access.json` (prioritaires sur `aether.toml`). `reload`
+  applique à chaud le MOTD, le nombre maximal de joueurs, la difficulté, le mode de jeu par défaut,
+  la sauvegarde automatique, le délai de keep-alive et l'apparition des créatures passives ; les
+  autres réglages (adresses, mode en ligne, compression, monde, RCON, HTTP, listes d'accès)
+  demandent un redémarrage.
 - `/tp` accepte un joueur, deux joueurs ou des coordonnées (absolues ou relatives `~`), sans
   angle de rotation ; les sélecteurs ne sont gérés que par `/kill` et `/clear`. Pas de
   `/execute`.
-- Pas de RCON, pas d'API HTTP, pas de tests de charge.
+- RCON Source minimal (authentification par mot de passe, commandes texte, réponses en paquets
+  de 4 Kio, pas de multi-paquets d'authentification) et endpoint HTTP `/metrics` sans
+  authentification ni TLS ; changements des clés RCON/HTTP au redémarrage seulement. Pas de tests
+  de charge ; workflow CI fourni (`.github/workflows/ci.yml`, Ubuntu et Windows) mais pas encore
+  exécuté ici.
 - Mode en ligne non testé contre les serveurs de session Mojang.
 - Le client vanilla 26.3 officiel reste à valider ; testé sur Windows x64 uniquement.
 
