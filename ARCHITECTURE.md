@@ -73,24 +73,65 @@ Tools (`tools/protocol-generator`, `tools/registry-generator`, `tools/benchmark`
   the player's bounded outbound channel. The connection task sends `FinishConfiguration`, waits for
   the client's acknowledgement, and only then spawns the writer loop that flushes the queued play
   packets. Packet order is preserved by the channel.
-- Ticks advance world time (only when gamerule `doDaylightCycle` is true), update metrics,
-  tick players (void damage, hunger, natural regeneration, starvation), item entities, passive
-  mobs (wander AI, a spawn attempt every 60 ticks, despawn check), scheduled block checks
-  (gravity, water, plant support), the weather timer, chunk eviction (every 100 ticks, after
-  saving dirty chunks), keep-alive send/timeout (15 s interval, configurable timeout), and
-  autosave when configured.
-- Block changes schedule delayed checks. Gravity blocks (`sand`, `red_sand`, `gravel`, concrete
-  powder) fall one block every two ticks through air, water and plants; water sources spread up
-  to 7 blocks horizontally and falling water drops straight down (level 8); short grass, poppies,
-  dandelions and saplings pop off when their support is removed. At most 1024 delayed checks run
-  per tick; the rest stay queued for later ticks.
-- Passive mobs live in `Core::mobs` (see `crates/server/src/mobs.rs` for the five kinds and
-  their stats). They spawn on grass 12..32 blocks from a random player when
-  `spawn_passive_mobs = true` and gamerule `doMobSpawning` is true, up to 24 online, and despawn
-  when no player is within 96 blocks. Each player tracks the mobs spawned on their client
-  (`Player::known_mobs`): spawn bundles go to players within 128 blocks, a visibility refresh
-  every 10 ticks sends bundles for newly approaching mobs and removes mobs beyond 140 blocks, and
-  movement snapshots (`TeleportEntity`) go to known players within 64 blocks. Mobs are not saved.
+- Each tick advances world time (only when gamerule `doDaylightCycle` is true), sends
+  keep-alives, ticks item entities, ticks mobs (see below), ticks furnaces (burn and cook timers,
+  lit block state, `container_set_property` to viewers), refreshes mob visibility every 10 ticks,
+  ticks players (void damage, hunger, natural regeneration, starvation), sends queued chunk
+  batches (`tick_chunk_sending`), runs scheduled block checks, updates the weather timer, evicts
+  chunks every 100 ticks (after saving dirty chunks with their entities and block entities),
+  broadcasts time every 20 ticks, autosaves when configured and logs metrics every 60 s.
+- Block changes mark their chunk for relighting, notify neighbours (`on_block_changed`) and
+  schedule delayed checks. Gravity blocks (`sand`, `red_sand`, `gravel`, concrete powder) fall one
+  block every two ticks through air, water and plants; short grass and other listed support
+  plants pop off when their support is removed. Water sources spread up to 7 blocks horizontally
+  and falling water drops straight down (level 8); every water tick recomputes the expected level
+  with a bounded breadth-first search over nearby fluid cells to the nearest source/falling
+  feeder, which gives drying when the source is removed; two adjacent sources on solid ground
+  create a new source. Lava ticks the same way with a 3-block horizontal range. Water meeting
+  lava hardens it (obsidian for a lava source, cobblestone for flowing lava) and lava meeting
+  water turns source water into stone and flowing water into cobblestone. Redstone changes call
+  `redstone_update_around`, which recomputes wire power (15 down to 0) and lamp states around the
+  change. At most 1024 delayed checks run per tick; the rest stay queued for later ticks.
+- Lighting (`crates/world/src/lighting.rs`): each chunk stores sky and block light nibble arrays
+  computed with breadth-first propagation from columns/emissive blocks and the border cells of
+  the four neighbour chunks. `World::relight_area` recomputes the loaded 3×3 chunks around a
+  changed chunk and returns them so the core sends `LightUpdate` packets to players that have
+  those chunks. Block light emission and opacity are tables in the lighting module (torches,
+  lava, glowstone, lanterns, redstone lamps/torches, ...; water, leaves, ice and powder snow dim
+  light).
+- Mobs live in `Core::mobs` (see `crates/server/src/mobs.rs` for the five passive and four
+  hostile kinds and their stats). Passive mobs spawn on grass 12..32 blocks from a random player
+  when `spawn_passive_mobs = true` and gamerule `doMobSpawning` is true, up to 24 mobs in total,
+  and despawn when no player is within 96 blocks. Hostile mobs (zombie, skeleton, creeper,
+  spider) get one spawn attempt per second on dark solid ground 24..48 blocks from a player when
+  `doMobSpawning` is true and difficulty is not peaceful (peaceful removes them); zombies and
+  skeletons burn in open daylight, hostiles chase the nearest player in range in a straight line,
+  melee mobs hit within 1.9 blocks on their attack cooldown, skeletons shoot arrow entities
+  (`Core::arrows`, straight-line flight, hurt players on hit) and creepers light a 30-tick fuse
+  and call `explode_at` (block removal, item drops and player damage). Each player tracks the
+  mobs spawned on their client (`Player::known_mobs`): spawn bundles go to players within 128
+  blocks, a visibility refresh every 10 ticks sends bundles for newly approaching mobs and
+  removes mobs beyond 140 blocks, and movement snapshots (`TeleportEntity`) go to known players
+  within 64 blocks. Live mobs and item entities are serialized into chunk `entities` NBT on
+  save/eviction and restored by `load_chunk_entities` when a chunk is sent to a player.
+- Containers and crafting live in `crates/server/src/containers.rs` and `recipes.rs`. Block
+  entities (chest 27 slots, furnace 3 slots plus burn/cook timers) are stored in
+  `Core::block_entities`, saved in chunk `block_entities` NBT and sent in chunk packets. The
+  inventory menu (window 0, 2×2 crafting grid) is created on demand; chests, crafting tables and
+  furnaces open window 1 with their menu type id. Clicks (modes 0–4) are applied server-side by
+  `containers::apply_click` and every click answers with a full `container_set_content` resync
+  and incremented state id. Recipes (shaped, mirrored, shapeless, furnace smelting) come from
+  official 26.3 data embedded as TSV; furnace ticks switch the lit block state and send
+  `container_set_property` values to viewers.
+- Chunk streaming: `send_view_chunks` loads/generates the needed chunks, lights them, loads
+  their block entities and appends them to the player's `chunk_queue`. `tick_chunk_sending`
+  sends queued chunks in `chunk_batch_start` / `chunk_batch_finished` batches, at most
+  `chunks_per_tick` per batch (from `chunk_batch_received`, default 7, clamped 1..64), at most
+  four unacknowledged batches and a 40-tick timeout for clients that never acknowledge. Encoded
+  chunk packets are cached in `Core::chunk_cache` with the chunk's world content version (blocks
+  and light, maintained by `World`) and core block entity version; the cache is cleared when it
+  reaches 1024 entries and entries are dropped on chunk eviction. Saved mobs of a chunk are
+  loaded when its packet is sent.
 - Weather state (`weather`) and remaining timer (`weather_timer`) are saved in `level.dat` as
   `raining`, `thundering` and `weather_timer`, and loaded in `Core::new`. Runtime access lists are
   written to `world/access.json` after each change and on save; when the file exists it overrides
@@ -146,8 +187,9 @@ mushrooms, cacti, flowers, grass, ferns, dead bushes, seagrass and ice are place
 Biomes are kept per 4×4×4 cell (`Chunk::biomes`, 64 cells per section), sent in the section
 biome containers (single value when uniform, otherwise palette plus packed indices) and stored
 in Anvil NBT as `biomes` palette and data. Heightmaps come from the real top non-air block and
-light is static per-section sky light. This generator is not Mojang's noise router, so seeds do
-not match vanilla. The flat path keeps the exact captured light bytes and plains biome.
+light is computed per chunk (sky and block light) with the dynamic lighting engine. This
+generator is not Mojang's noise router, so seeds do not match vanilla. The flat path keeps the
+exact captured light bytes and plains biome until its first block change.
 
 ## Data embedding
 
@@ -155,7 +197,11 @@ not match vanilla. The flat path keeps the exact captured light bytes and plains
 the library, stripping the leading packet id VarInt where needed. Lookup tables are generated TSV
 files (`generated/*.tsv`) parsed at startup into a lazily built `Tables` structure: block states
 (35723), default block states (1286), items (1658), entity types (161), attributes (40), command
-argument types (62) and biomes (67, plains = 41).
+argument types (62) and biomes (67, plains = 41). The server crate also embeds
+`generated/recipes.tsv` (827 shaped, 375 shapeless and 73 smelting recipes) and
+`generated/item_tags.tsv` (202 item tags), extracted from the official 26.3 server jar by the
+research helper `tools/recipe-generator/extract.py`; `crates/server/src/recipes.rs` parses them
+lazily with `OnceLock`.
 
 ## Storage layout
 
@@ -172,8 +218,10 @@ Region writes read the existing region file (if any), replace only the chunks be
 rewrite the file atomically through a temporary file and rename. A chunk loaded from disk keeps
 its original NBT compound (`Chunk::original`); `World::save_dirty` passes it to `chunk_nbt`, which
 overwrites the keys Aether models and preserves unknown top-level keys, including an existing
-`entities` list. New chunks receive an empty `entities` list; mobs and item entities are not
-saved. Chunks in a player's view square are kept in `World::chunks` while in view: they are loaded
+`entities` list. On save, eviction and shutdown the core passes the live mobs/item entities and
+chest/furnace block entities of each chunk to `save_dirty_with_extra`, which writes the
+`entities` and `block_entities` lists of the chunk NBT (new untouched chunks start with empty
+lists). Chunks in a player's view square are kept in `World::chunks` while in view: they are loaded
 from disk when present, or generated and inserted as clean chunks (never written) when absent, so
 block and mob queries read memory instead of regenerating chunks. Chunks outside every player's
 view square are evicted from memory every 5 seconds after dirty chunks are saved, and players

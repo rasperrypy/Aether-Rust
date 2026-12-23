@@ -9,9 +9,9 @@
 //! - Y=-61: grass block
 //! - above: air
 //!
-//! All biomes are plains. Light is not simulated: chunks are sent with the
-//! same static sky-light layout vanilla 26.3 uses for a flat world (sections
-//! -3 and -2 sky lit, section -4 below the surface, everything else empty).
+//! Light is computed per chunk (sky light and block light, see `lighting`).
+//! Fresh flat chunks with no computed light keep the static sky-light layout
+//! vanilla 26.3 uses for a flat world.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -173,6 +173,10 @@ pub struct World {
     pub time: i64,
     pub seed: i64,
     pub level_type: LevelType,
+    /// Per-chunk content version, bumped when blocks or light change. Used by
+    /// the server to validate cached encoded chunk packets.
+    versions: HashMap<(i32, i32), u64>,
+    version_clock: u64,
 }
 
 impl World {
@@ -182,7 +186,7 @@ impl World {
     }
 
     pub fn with_level_type(ids: KnownIds, seed: i64, level_type: LevelType) -> Self {
-        World { ids, chunks: HashMap::new(), time: 0, seed, level_type }
+        World { ids, chunks: HashMap::new(), time: 0, seed, level_type, versions: HashMap::new(), version_clock: 0 }
     }
 
     pub fn is_flat(&self) -> bool {
@@ -264,8 +268,22 @@ impl World {
             let chunk = self.generated_chunk(cx, cz);
             self.chunks.insert((cx, cz), chunk);
         }
-        let chunk = self.chunks.get_mut(&(cx, cz)).expect("just inserted");
-        chunk.set(x, y, z, state).unwrap_or(false)
+        let changed = self.chunks.get_mut(&(cx, cz)).expect("just inserted").set(x, y, z, state).unwrap_or(false);
+        if changed {
+            self.bump_chunk_version(cx, cz);
+        }
+        changed
+    }
+
+    fn bump_chunk_version(&mut self, cx: i32, cz: i32) {
+        self.version_clock = self.version_clock.wrapping_add(1);
+        self.versions.insert((cx, cz), self.version_clock);
+    }
+
+    /// Content version of a loaded chunk (blocks or light); changes whenever
+    /// the chunk packet for that chunk must be encoded again.
+    pub fn chunk_version(&self, cx: i32, cz: i32) -> u64 {
+        self.versions.get(&(cx, cz)).copied().unwrap_or(0)
     }
 
     pub fn loaded_chunks(&self) -> usize {
@@ -341,6 +359,7 @@ impl World {
         let light = lighting::compute_chunk_light(center, [w, e, n, s]);
         if let Some(chunk) = self.chunks.get_mut(&(cx, cz)) {
             chunk.light = Some(light);
+            self.bump_chunk_version(cx, cz);
             true
         } else {
             false
@@ -357,10 +376,6 @@ impl World {
             .filter(|(_, c)| c.light.is_none())
             .map(|(k, _)| *k)
             .collect();
-        if missing.is_empty() {
-            // Still run a cheap check: freshly lit chunks may need to brighten
-            // neighbours that were computed earlier.
-        }
         for (cx, cz) in missing {
             self.compute_chunk_light_at(cx, cz);
         }
@@ -390,8 +405,11 @@ impl World {
 
     /// Recomputes light after a block change in chunk `(cx, cz)`: the 3×3
     /// loaded chunks around it are computed again from scratch (a torch or a
-    /// removed block reaches at most 15 blocks). Returns the recomputed
-    /// chunks, whose light packets must be sent to clients.
+    /// removed block reaches at most 15 blocks), then chunks whose border is
+    /// darker than the light arriving from a neighbour are recomputed until
+    /// no border changes, so the result does not depend on computation order
+    /// (light from a torch in a neighbouring chunk is kept). Returns the
+    /// recomputed chunks, whose light packets must be sent to clients.
     pub fn relight_area(&mut self, cx: i32, cz: i32) -> Vec<(i32, i32)> {
         let offsets = [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)];
         let present: Vec<(i32, i32)> = offsets
@@ -406,6 +424,27 @@ impl World {
         }
         for &(x, z) in &present {
             self.compute_chunk_light_at(x, z);
+        }
+        for _ in 0..8 {
+            let mut again = false;
+            for &(x, z) in &present {
+                let needs = {
+                    let Some(center) = self.chunks.get(&(x, z)) else { continue };
+                    let Some(light) = center.light.as_ref() else { continue };
+                    let w = self.chunks.get(&(x - 1, z)).and_then(|c| c.light.as_ref());
+                    let e = self.chunks.get(&(x + 1, z)).and_then(|c| c.light.as_ref());
+                    let n = self.chunks.get(&(x, z - 1)).and_then(|c| c.light.as_ref());
+                    let s = self.chunks.get(&(x, z + 1)).and_then(|c| c.light.as_ref());
+                    lighting::border_needs_relight(center, light, [w, e, n, s])
+                };
+                if needs {
+                    self.compute_chunk_light_at(x, z);
+                    again = true;
+                }
+            }
+            if !again {
+                break;
+            }
         }
         present
     }
@@ -516,11 +555,21 @@ impl World {
         let mut written = Vec::with_capacity(dirty.len());
         for (cx, cz) in &dirty {
             let existing = self.chunks.get(&(*cx, *cz)).and_then(|c| c.original.clone());
-            let list = entities.get(&(*cx, *cz)).cloned().unwrap_or_default();
-            let blocks = block_entities.get(&(*cx, *cz)).cloned().unwrap_or_default();
-            let nbt = self.chunk_nbt_with_extras(*cx, *cz, existing.as_ref(), &list, &blocks);
+            let (old_entities, old_blocks) = self
+                .chunks
+                .get(&(*cx, *cz))
+                .map(|c| (c.had_entities, c.had_block_entities))
+                .unwrap_or((false, false));
+            // A chunk whose saved entities or block entities were not handed
+            // to the simulation yet (no entry in the maps) keeps its existing
+            // lists instead of overwriting them with empty ones.
+            let list = entities.get(&(*cx, *cz));
+            let blocks = block_entities.get(&(*cx, *cz));
+            let nbt = self.chunk_nbt_inner(*cx, *cz, existing.as_ref(), list.map(|l| l.as_slice()), blocks.map(|l| l.as_slice()));
             payloads.push((*cx, *cz, aether_nbt::write_root("", &nbt)));
-            written.push((*cx, *cz, nbt, !list.is_empty(), !blocks.is_empty()));
+            let has_entities = list.map(|l| !l.is_empty()).unwrap_or(old_entities);
+            let has_blocks = blocks.map(|l| !l.is_empty()).unwrap_or(old_blocks);
+            written.push((*cx, *cz, nbt, has_entities, has_blocks));
         }
         let saved = storage::save_chunks(region_dir, &payloads)?;
         for (cx, cz, nbt, has_entities, has_blocks) in written {
@@ -1754,6 +1803,32 @@ mod tests {
         assert_eq!(block, 0);
         let payload = terrain.chunk_payload(0, 0);
         assert!(!payload.is_empty());
+    }
+
+    #[test]
+    fn relight_keeps_light_from_a_neighbour_chunk() {
+        let ids = KnownIds::load();
+        let mut world = World::new(ids, 0);
+        for cx in 0..=1 {
+            let chunk = world.generated_chunk(cx, 0);
+            world.chunks.insert((cx, 0), chunk);
+        }
+        world.ensure_light_loaded();
+        // Torch near the border in chunk (1,0) lights chunk (0,0).
+        let torch = data::block_default("minecraft:torch").unwrap();
+        assert!(world.set_block(16, -60, 4, torch));
+        world.relight_area(1, 0);
+        assert_eq!(world.light_levels(15, -60, 4).1, 13);
+        // An unrelated edit in chunk (0,0) must not drop the neighbour light.
+        let stone = data::block_default("minecraft:stone").unwrap();
+        assert!(world.set_block(2, -60, 10, stone));
+        world.relight_area(0, 0);
+        assert_eq!(world.light_levels(15, -60, 4).1, 13, "light from the neighbouring chunk survives a relight");
+        // Removing the torch darkens both chunks again.
+        assert!(world.set_block(16, -60, 4, world.ids.air));
+        world.relight_area(1, 0);
+        assert_eq!(world.light_levels(15, -60, 4).1, 0);
+        assert_eq!(world.light_levels(16, -60, 4).1, 0);
     }
 
     #[test]

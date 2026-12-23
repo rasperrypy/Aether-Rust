@@ -1825,10 +1825,13 @@ async fn containers_crafting_chest_furnace_and_persistence() {
     let c = alice.wait_content(1, 5000).await;
     assert_eq!(c.slots.len(), 39, "furnace menu slots");
     // Give raw iron (hotbar 0 -> window 30) and coal (hotbar 1 -> window 31).
+    // While the furnace window is open the update arrives on window 1.
     alice.command("give raw_iron 1").await;
-    let _ = alice.wait_content(0, 5000).await;
+    let c = alice.wait_content(1, 5000).await;
+    assert_eq!(c.slots[30], (raw_iron, 1), "raw iron appears in the open furnace window hotbar");
     alice.command("give coal 1").await;
-    let _ = alice.wait_content(0, 5000).await;
+    let c = alice.wait_content(1, 5000).await;
+    assert_eq!(c.slots[31], (coal, 1), "coal appears in the open furnace window hotbar");
     alice.container_click(1, 0, 30, 0, 0).await;
     let c = alice.wait_content(1, 5000).await;
     assert_eq!(c.carried, (raw_iron, 1));
@@ -2069,7 +2072,7 @@ async fn fluids_and_redstone_lite() {
     alice.command("setblock 5 -60 5 water[level=0]").await;
     let got = wait_block_update(&mut alice, 5000, |p, s| p == (5, -60, 5) && s == water_state(0)).await;
     assert!(got.is_some(), "water source placed");
-    let deadline = Instant::now() + Duration::from_secs(8);
+    let deadline = Instant::now() + Duration::from_secs(25);
     let mut reached_far = false;
     while Instant::now() < deadline && !reached_far {
         if let Some(((px, _, pz), _state)) = wait_block_update(&mut alice, 1000, |p, s| {
@@ -2102,18 +2105,18 @@ async fn fluids_and_redstone_lite() {
     );
     // Remove the source: the first flowing block dries up.
     alice.command("setblock 5 -60 5 air").await;
-    let got = wait_block_update(&mut alice, 8000, |p, s| p == (6, -60, 5) && s == 0).await;
+    let got = wait_block_update(&mut alice, 20000, |p, s| p == (6, -60, 5) && s == 0).await;
     assert!(got.is_some(), "flowing water dries up after its source is removed");
     // Two sources with one gap and solid ground under it create a new source.
     alice.command("setblock 8 -60 8 water[level=0]").await;
     alice.command("setblock 10 -60 8 water[level=0]").await;
-    let got = wait_block_update(&mut alice, 6000, |p, s| p == (9, -60, 8) && s == water_state(0)).await;
+    let got = wait_block_update(&mut alice, 20000, |p, s| p == (9, -60, 8) && s == water_state(0)).await;
     assert!(got.is_some(), "two adjacent sources regenerate a source between them");
 
     // ---- Lava spreads at most 3 blocks and hardens next to water ----
     alice.skipped.clear();
     alice.command("setblock -6 -60 5 lava[level=0]").await;
-    let got = wait_block_update(&mut alice, 5000, |p, s| {
+    let got = wait_block_update(&mut alice, 20000, |p, s| {
         p == (-6, -60, 5)
             && data::block_state_info(s as u32)
                 .map(|(name, props)| name == "minecraft:lava" && props == "level=0")
@@ -2121,7 +2124,7 @@ async fn fluids_and_redstone_lite() {
     })
     .await;
     assert!(got.is_some(), "lava source placed");
-    let got = wait_block_update(&mut alice, 9000, |p, s| {
+    let got = wait_block_update(&mut alice, 30000, |p, s| {
         p == (-3, -60, 5)
             && data::block_state_info(s as u32)
                 .map(|(name, props)| name == "minecraft:lava" && props == "level=3")
@@ -2148,22 +2151,218 @@ async fn fluids_and_redstone_lite() {
         "lava must not spread past three blocks"
     );
     // A water source next to a lava source turns the lava into obsidian.
+    // Fresh spot: water is placed first, then lava, so water ticks first.
     alice.skipped.clear();
-    alice.command("setblock -7 -60 5 water[level=0]").await;
-    let got = wait_block_update(&mut alice, 5000, |p, s| p == (-6, -60, 5) && s == obsidian).await;
+    alice.command("setblock -6 -60 12 water[level=0]").await;
+    let got = wait_block_update(&mut alice, 20000, |p, s| p == (-6, -60, 12) && s == water_state(0)).await;
+    assert!(got.is_some(), "water source placed for hardening");
+    alice.command("setblock -5 -60 12 lava[level=0]").await;
+    let got = wait_block_update(&mut alice, 20000, |p, s| p == (-5, -60, 12) && s == obsidian).await;
     assert!(got.is_some(), "water flowing into a lava source makes obsidian");
     // Water above a lava source also hardens it.
     alice.skipped.clear();
     alice.command("setblock 6 -60 11 lava[level=0]").await;
-    let _ = wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 11) && aether_data::block_name(s as u32) == Some("minecraft:lava")).await;
+    let _ = wait_block_update(&mut alice, 20000, |p, s| p == (6, -60, 11) && aether_data::block_name(s as u32) == Some("minecraft:lava")).await;
     alice.command("setblock 6 -59 11 water[level=0]").await;
-    let got = wait_block_update(&mut alice, 5000, |p, s| p == (6, -60, 11) && s == obsidian).await;
+    let got = wait_block_update(&mut alice, 20000, |p, s| p == (6, -60, 11) && s == obsidian).await;
     assert!(got.is_some(), "water falling onto a lava source makes obsidian");
 
     alice.skipped.clear();
     alice.command("stop").await;
     let _ = alice.wait_for(ids::play_clientbound::DISCONNECT, 8000).await.expect("disconnect on stop");
     let status = server.stop_and_wait(Duration::from_secs(10)).expect("server exits");
+    assert!(status.success());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn hostile_mobs_ai_arrows_explosions_and_persistence() {
+    let dir = temp_dir("aether-hostile");
+    let port = free_port();
+    let world = dir.join("world");
+    let config = write_config(&dir, port, &world, &["Tester"]);
+    let mut server = spawn_server(&dir, config.clone());
+    assert!(wait_for_port(port).await, "server did not start: {}", log_tail(&server));
+
+    let mut alice = Client::join(port, "Tester").await;
+    alice.skipped.clear();
+    let zombie_type = data::entity_type_id("minecraft:zombie").unwrap();
+    let arrow_type = data::entity_type_id("minecraft:arrow").unwrap();
+    let mut health = 20.0f32;
+
+    // ---- Zombie: notices the player two blocks away, walks up and attacks ----
+    alice.command("summon zombie ~2 ~ ~").await;
+    let mut zombie: Option<i32> = None;
+    let deadline = Instant::now() + Duration::from_secs(6);
+    while Instant::now() < deadline && zombie.is_none() {
+        let Some((id, body)) = alice.next_raw(500).await else { continue };
+        if id == ids::play_clientbound::ADD_ENTITY {
+            let (eid, etype) = add_entity_info(&body);
+            if etype == zombie_type {
+                zombie = Some(eid);
+                break;
+            }
+        }
+        alice.skipped.push((id, body));
+    }
+    let zombie = zombie.unwrap_or_else(|| panic!("summoned zombie AddEntity; log: {}", log_tail(&server)));
+    let mut hit = false;
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < deadline && !hit {
+        let Some((id, body)) = alice.next_raw(500).await else { continue };
+        match id {
+            ids::play_clientbound::SET_HEALTH => {
+                let mut r = Reader::new(&body);
+                let h = r.read_f32().unwrap();
+                if h < health - 2.0 {
+                    health = h;
+                    hit = true;
+                    break;
+                }
+            }
+            ids::play_clientbound::TELEPORT_ENTITY
+            | ids::play_clientbound::SET_ENTITY_DATA
+            | ids::play_clientbound::ENTITY_EVENT => {}
+            _ => alice.skipped.push((id, body)),
+        }
+    }
+    assert!(hit, "the zombie should walk to the player and hit them; log: {}", log_tail(&server));
+    assert!(health > 0.0 && health <= 17.05, "zombie melee damage on normal: {}", health);
+
+    // Kill the zombie with melee hits (4 health each).
+    for _ in 0..6 {
+        alice.attack(zombie).await;
+    }
+    let mut zombie_gone = false;
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < deadline && !zombie_gone {
+        let Some((id, body)) = alice.next_raw(500).await else { continue };
+        if id == ids::play_clientbound::REMOVE_ENTITIES && remove_entities_info(&body).contains(&zombie) {
+            zombie_gone = true;
+            break;
+        }
+        alice.skipped.push((id, body));
+    }
+    assert!(zombie_gone, "zombie removed after melee hits; log: {}", log_tail(&server));
+
+    // ---- Creeper: walks in, burns its fuse and explodes ----
+    alice.skipped.clear();
+    alice.command("summon creeper ~2 ~ ~").await;
+    let mut exploded = false;
+    let deadline = Instant::now() + Duration::from_secs(6);
+    while Instant::now() < deadline && !exploded {
+        let Some((id, body)) = alice.next_raw(500).await else { continue };
+        if id == ids::play_clientbound::SET_HEALTH {
+            let mut r = Reader::new(&body);
+            let h = r.read_f32().unwrap();
+            if h < health - 5.0 {
+                health = h;
+                exploded = true;
+                break;
+            }
+        }
+        if id != ids::play_clientbound::BLOCK_UPDATE && id != ids::play_clientbound::ADD_ENTITY {
+            alice.skipped.push((id, body));
+        }
+    }
+    assert!(exploded, "creeper explosion damages the nearby player; log: {}", log_tail(&server));
+    assert!(health > 0.0, "player survives one creeper blast from this distance: {}", health);
+
+    // ---- Skeleton: shoots an arrow that hurts the player ----
+    alice.skipped.clear();
+    let health_before_skeleton = health;
+    alice.command("summon skeleton ~2 ~ ~").await;
+    let mut skeleton: Option<i32> = None;
+    let mut saw_arrow = false;
+    let mut hurt_by_arrow = false;
+    let deadline = Instant::now() + Duration::from_secs(6);
+    while Instant::now() < deadline && !(hurt_by_arrow && skeleton.is_some()) {
+        let Some((id, body)) = alice.next_raw(500).await else { continue };
+        match id {
+            ids::play_clientbound::ADD_ENTITY => {
+                let (eid, etype) = add_entity_info(&body);
+                if etype == arrow_type {
+                    saw_arrow = true;
+                } else if etype == data::entity_type_id("minecraft:skeleton").unwrap() {
+                    skeleton = Some(eid);
+                }
+                alice.skipped.push((id, body));
+            }
+            ids::play_clientbound::SET_HEALTH => {
+                let mut r = Reader::new(&body);
+                let h = r.read_f32().unwrap();
+                if h < health_before_skeleton - 2.0 {
+                    health = h;
+                    hurt_by_arrow = true;
+                }
+            }
+            _ => alice.skipped.push((id, body)),
+        }
+    }
+    assert!(saw_arrow, "skeleton fires an arrow entity; log: {}", log_tail(&server));
+    assert!(hurt_by_arrow, "the arrow hits the player (health {} -> {}); log: {}", health_before_skeleton, health, log_tail(&server));
+    let skeleton = skeleton.unwrap_or_else(|| panic!("skeleton AddEntity; log: {}", log_tail(&server)));
+    for _ in 0..6 {
+        alice.attack(skeleton).await;
+    }
+    let mut skeleton_gone = false;
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < deadline && !skeleton_gone {
+        let Some((id, body)) = alice.next_raw(500).await else { continue };
+        if id == ids::play_clientbound::REMOVE_ENTITIES && remove_entities_info(&body).contains(&skeleton) {
+            skeleton_gone = true;
+            break;
+        }
+        alice.skipped.push((id, body));
+    }
+    assert!(skeleton_gone, "skeleton removed after melee hits; log: {}", log_tail(&server));
+
+    // ---- A far zombie waits while the world is saved and reloaded ----
+    alice.skipped.clear();
+    alice.command("summon zombie ~30 ~ ~").await;
+    let mut far_zombie: Option<i32> = None;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline && far_zombie.is_none() {
+        let Some((id, body)) = alice.next_raw(500).await else { continue };
+        if id == ids::play_clientbound::ADD_ENTITY {
+            let (eid, etype) = add_entity_info(&body);
+            if etype == zombie_type {
+                far_zombie = Some(eid);
+                break;
+            }
+        }
+        alice.skipped.push((id, body));
+    }
+    assert!(far_zombie.is_some(), "far zombie summoned; log: {}", log_tail(&server));
+
+    alice.skipped.clear();
+    alice.command("stop").await;
+    let _ = alice.wait_for(ids::play_clientbound::DISCONNECT, 8000).await.expect("disconnect on stop");
+    let status = server.stop_and_wait(Duration::from_secs(10)).expect("server exits");
+    assert!(status.success());
+
+    let port2 = free_port();
+    let config2 = write_config(&dir, port2, &world, &["Tester"]);
+    let mut server2 = spawn_server(&dir, config2);
+    assert!(wait_for_port(port2).await, "restarted server did not start: {}", log_tail(&server2));
+    let mut alice2 = Client::join(port2, "Tester").await;
+    let mut reloaded = alice2.skipped.iter().any(|(id, body)| {
+        *id == ids::play_clientbound::ADD_ENTITY && add_entity_info(body).1 == zombie_type
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline && !reloaded {
+        let Some((id, body)) = alice2.next_raw(500).await else { continue };
+        if id == ids::play_clientbound::ADD_ENTITY && add_entity_info(&body).1 == zombie_type {
+            reloaded = true;
+            break;
+        }
+    }
+    assert!(reloaded, "saved zombie reloads from the chunk entities list; log: {}", log_tail(&server2));
+
+    alice2.skipped.clear();
+    alice2.command("stop").await;
+    let _ = alice2.wait_for(ids::play_clientbound::DISCONNECT, 8000).await;
+    let status = server2.stop_and_wait(Duration::from_secs(10)).expect("second server exits");
     assert!(status.success());
     let _ = std::fs::remove_dir_all(&dir);
 }

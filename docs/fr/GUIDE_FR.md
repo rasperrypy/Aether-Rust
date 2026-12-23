@@ -15,24 +15,34 @@ Paper, Spigot ou Fabric.
   (`level_type = "default"` : 44 biomes selon des champs climatiques, océans, plages, rivières,
   montagnes, surfaces par biome, deepslate sous y = 0, grottes et lave, minerais par bandes,
   arbres et plantes par biome, glace), placement et casse de blocs, chute des blocs de gravité (sable, gravier,
-  béton en poudre), écoulement d'eau simplifié, 27 commandes, plusieurs joueurs, créatures
-  passives (vache, cochon, mouton, poule, lapin : apparition naturelle, errance, combat au corps
-  à corps, butin), météo (pluie/orage temporisés), règles de jeu (`doDaylightCycle`,
+  béton en poudre), lumière dynamique (ciel et blocs : torches, lave, glowstone, lampes, ...),
+  eau et lave simplifiées (écoulement 7/3 blocs, assèchement, source infinie, obsidienne/cobblestone/
+  pierre au contact eau-lave), redstone simplifiée (fil de redstone, levier, torche, bloc, lampe),
+  conteneurs et artisanat (grille 2×2 de l'inventaire, établi 3×3, coffre 27 cases, fourneau
+  avec cuisson, carburant, état allumé et barres de progression, protocole de clic vanilla,
+  recettes de craft et de cuisson officielles 26.3), 27 commandes, plusieurs joueurs, créatures
+  passives (vache, cochon, mouton, poule, lapin) et hostiles (zombie, squelette, creeper,
+  araignée : apparition dans le noir, poursuite, attaque, flèches, explosion, brûlure au soleil,
+  retrait en paisible, butin), météo (pluie/orage temporisés), règles de jeu (`doDaylightCycle`,
   `doMobSpawning`, `doWeatherCycle`, `keepInventory`, `naturalRegeneration`, `pvp`), sauvegarde
-  Anvil, `level.dat` (règles et météo incluses), données joueur `.dat`, `access.json` (ops,
-  whitelist, bannissements persistants), sauvegarde automatique, arrêt propre (`/stop`, console,
-  Ctrl+C), persistance après redémarrage et déchargement des chunks. Mécaniques de survie
-  simplifiées : chute, vide, faim, régénération, mort, réapparition, objets au sol ramassables,
-  attaque au corps à corps.
+  Anvil (blocs, entités de bloc, créatures et objets au sol), `level.dat` (règles et météo
+  incluses), données joueur `.dat`, `access.json` (ops, whitelist, bannissements persistants),
+  sauvegarde automatique, arrêt propre (`/stop`, console, Ctrl+C), persistance après redémarrage,
+  déchargement des chunks, cache d'encodage des chunks et contrôle de flux par lots
+  (`chunk_batch_received`). Mécaniques de survie simplifiées : chute, vide, faim, régénération,
+  mort, réapparition, objets au sol ramassables, attaque au corps à corps.
 - **Implémenté mais non vérifié de bout en bout** : le mode en ligne (RSA-1024, AES-128/CFB8,
   vérification `hasJoined` via HTTPS). Testé uniquement par tests unitaires.
-- **Non implémenté** : créatures hostiles, reproduction/apprivoisement, nether/end, structures,
-  ravines, aquifères complets, génération identique à la vanilla pour une même graine, lumière
-  dynamique, blocs fonctionnels et entités de bloc (coffres, fourneaux,
-  panneaux…), physique et collisions complètes des joueurs, armure/effets/knockback, fenêtres
-  d'inventaire et artisanat, redstone, écoulement de la lave, mise à jour de lumière, ticks de
-  blocs autres que gravité/eau/plantes, sauvegarde des créatures et objets au sol, chat signé,
-  RCON, permissions avancées.
+- **Non implémenté ou très simplifié** : reproduction/apprivoisement, variantes et équipement
+  des créatures, pathfinding et knockback, nether/end, structures, ravines, aquifères complets,
+  génération identique à la vanilla pour une même graine, blocs fonctionnels au-delà de
+  coffre/fourneau/établi (panneaux, hoppers, dispensateurs, ...), physique et collisions
+  complètes des joueurs, armure/effets, composants d'objet, coffres doubles, recettes spéciales
+  et autres stations (fumoir, souffleur, tailleur de pierre, table de forge), drag dans les
+  inventaires, redstone au-delà de fil/levier/torche/bloc/lampe (répéteurs, comparateurs,
+  pistons, portes, boutons, plaques, TNT), explosions sans paquet visuel ni sons, ticks de blocs
+  planifiés non sauvegardés, chat signé, rechargement à chaud de la config, RCON, métriques HTTP,
+  permissions avancées.
 - **Important** : le client officiel vanilla 26.3 n'a **pas** été lancé contre ce serveur dans
   l'environnement de développement. La compatibilité repose sur les rapports officiels du
   générateur de données 26.3, sur des captures de paquets d'un serveur vanilla 26.3 (les paquets de
@@ -74,8 +84,9 @@ En jeu (27) : `/help`, `/list`, `/say <message>`, `/seed`, `/time query|set|add 
 
 Les commandes d'administration exigent un nom présent dans `ops` (ou ajouté avec `/op`). Les
 coordonnées acceptent les nombres absolus et les préfixes relatifs `~`/`~N`. `/kill` et `/clear`
-acceptent les pseudos et les sélecteurs `@s`, `@p`, `@a`, `@r`. `/summon` ne crée que les cinq
-créatures passives (`cow`, `pig`, `sheep`, `chicken`, `rabbit`). Règles de jeu disponibles :
+acceptent les pseudos et les sélecteurs `@s`, `@p`, `@a`, `@r`. `/summon` crée les neuf
+créatures gérées (passives : `cow`, `pig`, `sheep`, `chicken`, `rabbit` ; hostiles : `zombie`,
+`skeleton`, `creeper`, `spider`). Règles de jeu disponibles :
 `doDaylightCycle`, `doMobSpawning`, `doWeatherCycle`, `keepInventory`, `naturalRegeneration`,
 `pvp`.
 
@@ -100,7 +111,11 @@ vérification de la persistance du bloc et de l'inventaire, terrain multi-biomes
 naturelle de créatures passives, `/summon`, combat et butin, météo et synchronisation à la
 connexion, règles de jeu, `keepInventory`, sélecteurs, `/tp` avec coordonnées relatives,
 écriture d'`access.json`, rechargement des règles et de la météo (avec sa minuterie) après
-redémarrage, gravité du sable (y compris à travers l'eau) et écoulement de l'eau.
+redémarrage, gravité du sable (y compris à travers l'eau), écoulement de l'eau, artisanat 2×2,
+coffre, fourneau (cuisson, état allumé, propriétés) et persistance des entités de bloc,
+écoulement de la lave, assèchement et source infinie d'eau, obsidienne/pierre au contact
+eau-lave, fil de redstone, levier et lampe, créatures hostiles (poursuite, attaque, flèches du
+squelette, explosion du creeper) et rechargement des créatures sauvegardées depuis les chunks.
 
 ## Limites principales
 
@@ -110,20 +125,29 @@ redémarrage, gravité du sable (y compris à travers l'eau) et écoulement de l
   noise router de Mojang : une même graine ne donne pas le même monde que la vanilla. Pas de
   structures, de ravines, d'aquifères complets ni de nether/end ; arbres et plantes sont limités
   à leur chunk.
-- Lumière statique calculée à l'envoi du chunk ; pas de lumière de bloc, pas de mise à jour lors
-  du placement/casse, pas de blocs fonctionnels.
+- Lumière dynamique simplifiée : lumière du ciel et des blocs calculée par chunk, blocs
+  émissifs, recalcul des 9 chunks autour de chaque changement et paquets `LightUpdate` ; pas de
+  moteur incrémental ni d'éclairage lissé.
 - Casse de bloc instantanée ; en survie le bloc lâche un objet ramassable selon une table de
   butin simplifiée (pas d'outils, de fortune ni de soie). Les modes aventure et spectateur ne
   peuvent ni casser ni poser de blocs.
-- Écoulement d'eau simplifié : une source s'étend jusqu'à 7 blocs et l'eau tombante descend à
-  l'infini ; l'eau ne s'assèche pas, les niveaux ne sont pas recalculés et la lave ne coule pas.
-  Les blocs de gravité tombent d'un bloc toutes les deux ticks, sans entité.
-- Créatures passives uniquement (vache, cochon, mouton, poule, lapin), IA d'errance simple, pas
-  de variantes, de reproduction ni de sauvegarde sur disque ; les créatures hostiles, projectiles
-  et orbes d'expérience n'existent pas.
-- Inventaire simplifié (identifiant + quantité, 46 cases), pas de recettes, de fenêtres de
-  conteneur ni de composants d'objet. Pas d'armure, d'effets, de nourriture consommable ni
-  d'outils.
+- Eau et lave simplifiées : l'eau s'étend jusqu'à 7 blocs (niveau = distance à la source),
+  s'assèche, crée une source infinie avec deux sources voisines sur sol solide ; la lave s'étend
+  jusqu'à 3 blocs ; contact eau-lave : obsidienne (source de lave), cobblestone (lave fluide),
+  pierre (source d'eau), sans feu ni dégâts. Les blocs de gravité tombent d'un bloc toutes les
+  deux ticks, sans entité.
+- Créatures : passives (vache, cochon, mouton, poule, lapin) et hostiles (zombie, squelette,
+  creeper, araignée) avec IA simplifiée (ligne droite, pas de pathfinding ni de knockback),
+  apparition des hostiles dans le noir, flèches, explosion du creeper (sans paquet visuel),
+  brûlure au soleil, retrait en paisible ; variantes, reproduction et équipement absents ; les
+  créatures et objets au sol sont sauvegardés dans les chunks.
+- Inventaire et conteneurs simplifiés (identifiant + quantité, sans composants d'objet) :
+  artisanat 2×2 et 3×3, fourneau, coffre simple ; recettes de craft et de cuisson officielles
+  26.3, sans recettes spéciales ni fumoir/souffleur/tailleur de pierre/table de forge ; pas de
+  drag, de coffre double ni de book de recettes automatique. Carburants de fourneau dans une
+  petite table écrite à la main ; pas d'armure, d'effets, de nourriture consommable ni d'outils.
+- Redstone limitée au fil, au levier, à la torche, au bloc et à la lampe de redstone ; pas de
+  répéteurs, comparateurs, pistons, portes, boutons, plaques, TNT ni hoppers.
 - Les joueurs ne subissent aucune collision ; les déplacements des autres joueurs et des
   créatures sont transmis sous forme d'instantanés (`TeleportEntity`) aux joueurs proches, sans
   interpolation.

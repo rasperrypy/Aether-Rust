@@ -152,6 +152,10 @@ fn is_clear_block(name: &str) -> bool {
 /// Light emitted by a block state (0 when it does not glow).
 pub fn emission(state: u32) -> u8 {
     let Some(name) = data::block_name(state) else { return 0 };
+    if matches!(name, "minecraft:furnace" | "minecraft:blast_furnace" | "minecraft:smoker") {
+        let lit = data::block_state_info(state).map(|(_, props)| props.contains("lit=true")).unwrap_or(false);
+        return if lit { 13 } else { 0 };
+    }
     if name == "minecraft:redstone_torch" || name == "minecraft:redstone_wall_torch" {
         let lit = data::block_state_info(state).map(|(_, props)| props.contains("lit=true")).unwrap_or(true);
         return if lit { 7 } else { 0 };
@@ -183,7 +187,6 @@ pub fn emission(state: u32) -> u8 {
         "minecraft:sea_pickle" | "minecraft:sculk_catalyst" => 6,
         "minecraft:amethyst_cluster" => 5,
         "minecraft:magma_block" => 3,
-        "minecraft:redstone_ore" | "minecraft:deepslate_redstone_ore" => 0,
         _ => {
             if name.ends_with("_candle") && !name.ends_with("_candle_cake") {
                 3
@@ -220,10 +223,42 @@ pub fn compute_chunk_light(chunk: &Chunk, neighbours: [Option<&ChunkLight>; 4]) 
                     break;
                 }
                 set_nibble(&mut light.sky, cell, level);
-                if level > 1 {
-                    sky_queue.push_back(cell as u32);
-                }
             }
+        }
+    }
+    // Only cells that border a darker cell can spread sky light sideways or
+    // upward; queuing just those keeps the propagation small (vanilla queues
+    // every open cell). Vertical sky light is already filled by the columns.
+    for cell in 0..total {
+        let level = nibble(&light.sky, cell);
+        if level <= 1 {
+            continue;
+        }
+        let x = (cell & 15) as usize;
+        let z = ((cell >> 4) & 15) as usize;
+        let y = cell >> 8;
+        let darker = |n: usize| nibble(&light.sky, n) + 1 < level;
+        let mut needs = false;
+        if x > 0 && darker(cell - 1) {
+            needs = true;
+        }
+        if x < 15 && darker(cell + 1) {
+            needs = true;
+        }
+        if z > 0 && darker(cell - 16) {
+            needs = true;
+        }
+        if z < 15 && darker(cell + 16) {
+            needs = true;
+        }
+        if y > 0 && darker(cell - 256) {
+            needs = true;
+        }
+        if y < HEIGHT - 1 && darker(cell + 256) {
+            needs = true;
+        }
+        if needs {
+            sky_queue.push_back(cell as u32);
         }
     }
 

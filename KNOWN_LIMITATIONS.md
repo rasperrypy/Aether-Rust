@@ -43,11 +43,16 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
   therefore do not produce the same world as vanilla.
 - The nether and the end do not exist. Only `minecraft:overworld` is playable; no portals or
   dimension travel.
-- Lighting is static. The flat-world light layout matches vanilla captures; the default generator
-  computes per-section sky light from the column heightmap (trees count as blockers, cave air
-  below the surface keeps the column's sky light) and there is no block light. Placing or
-  breaking blocks does not update sky or block light, and there is no light propagation. Ores,
-  caves and trees are sent with the chunk; torches and glowing blocks do not emit light.
+- Lighting is computed per chunk and dynamic but simplified: sky light (straight down columns,
+  then spread sideways/up) and block light (breadth-first from emissive blocks: torches 14,
+  glowstone/sea lantern/lantern/jack o' lantern/lava/fire/campfire/beacon/... 15, soul
+  torch/lantern 10, glow lichen 7, candles 3,   redstone torch 7, lit redstone lamp 15, lit furnace 13, ...) use
+  Aether's own opacity table (water, leaves, ice and powder snow dim light, clear plants/glass/
+  redstone components do not, most other non-air blocks are opaque) and are stored in the chunk
+  and sent in `level_chunk_with_light`. A block change recomputes the 3×3 chunks around it from
+  scratch and broadcasts `LightUpdate` packets; there is no incremental light engine, no smooth
+  lighting, light does not block mob spawning from other light sources through glass rules, and
+  the flat generator keeps the byte-identical vanilla light layout until its first block change.
 - World height is the standard 26.3 range (-64 to 319); the default generator fills terrain up to
   about y = 240 with trees, and higher sections are air.
 
@@ -70,33 +75,69 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
 - Gravity blocks (`sand`, `red_sand`, `gravel`, concrete powder) fall one block every two ticks by
   moving the block itself; there is no falling-block entity, smooth motion or damage. They fall
   through air, water and plants, replacing them.
-- Water flow is simplified: a source spreads horizontally up to 7 blocks and falling water
-  (level 8) drops straight down until it lands. Water never dries up when its source is removed,
-  flowing levels are not recomputed after nearby changes, ocean water only reacts when a nearby
-  block change schedules it, and waterlogging, infinite sources and water-lava interactions do not
-  exist. Lava does not flow.
-- Short grass, poppies, dandelions and saplings pop off when their supporting block is removed and
-  drop their item. Other plants and support rules (cactus, sugar cane, vines, torches, doors,
-  beds, etc.) are not simulated.
-- No redstone, pistons, TNT, hoppers, dispensers, note blocks, block entities (chests, signs,
-  furnaces, banners, etc.), block ticks beyond the gravity/water/plant checks, or TileEntity data.
-- No block entities are stored, sent or saved; chunk `block_entities` lists are always empty.
+- Water flow is simplified: a source spreads horizontally up to 7 blocks with the level computed
+  as the distance to the nearest source (breadth-first search), falling water (level 8) drops
+  straight down until it lands, two adjacent sources with solid ground below create a new source,
+  and flowing water dries up when no source feeds it within range. The search is bounded to fluid
+  cells near the change. There is no waterlogging, no flow direction states (flows are sent as
+  `water[level=N]` only), no ocean/kelp/bubble column simulation, no swimming physics, and
+  flowing water only ticks when a nearby change or its own scheduled check wakes it.
+- Lava flows like water but only 3 blocks horizontally in the overworld (falling level 8); it
+  does not start fires, does not burn or damage entities and does not flow in other dimensions.
+  Water meeting lava hardens it: lava source → obsidian, flowing lava → cobblestone; lava meeting
+  water turns a source water block into stone and flowing water into cobblestone. Hardening has
+  no effects or sounds.
+- Short grass, poppies, dandelions, saplings and other listed support plants pop off when their
+  supporting block is removed and drop their item. Other plants and support rules (cactus, sugar
+  cane, vines, doors, beds, etc.) are not simulated.
+- Redstone is a small subset: redstone wire (power 15 down to 0 computed from adjacent redstone
+  blocks, lit redstone torches and levers, propagated through wires), levers (toggle on
+  interaction), redstone torches, redstone blocks and redstone lamps (lit when adjacent to a
+  power source or a powered wire). Power does not pass through solid blocks, there are no
+  repeaters, comparators, observers, pistons, doors, trapdoors, buttons, pressure plates,
+  detectors, TNT, hoppers, dispensers, droppers, note blocks, powered rails, target blocks or
+  copper bulbs, redstone torches never turn off from power, wire connection shapes are fixed and
+  redstone components do not schedule ticks. Wire and lamp states are block states and are saved.
+- Block entities exist only for chests and furnaces (plus their NBT in chunk data and chunk
+  packets). Signs, banners, beacons, hoppers, dispensers, droppers, brewing stands, enchanting
+  tables, lecterns, campfires, jukeboxes, beds and all other block entities are not implemented.
 
 ## Entities, mobs and gameplay
 
 - Passive mobs exist: cow, pig, sheep, chicken and rabbit. They spawn naturally on grass 12..32
   blocks from a random player when `spawn_passive_mobs = true` and gamerule `doMobSpawning` is
-  true (one attempt every 3 seconds, up to 24 mobs), and despawn when no player is within 96
-  blocks. They have simple wandering AI (no pathfinding, jumping only as one-block height steps,
-  no avoidance beyond water/cliffs), gravity snapping, fixed health and fixed drops.
-- Mobs are not saved to disk; they are lost on restart. Chunk NBT `entities` lists are not
-  populated. Variant data (sheep wool colour, rabbit type, baby flag), breeding, taming, leads,
-  riding, sounds, animations, head rotation packets and knockback are not modelled. Hostile mobs
-  (zombies, skeletons, creepers, spiders, etc.), NPCs, projectiles and experience orbs are not
-  implemented. Mobs do not attack players and players deal a fixed 2 hearts per hit (4 health
-  points). A player who joins while a mob is outside 128 blocks receives its spawn bundle when they
-  come within 128 blocks (refreshed every half second), and the entity is removed from their
-  client beyond 140 blocks.
+  true (one attempt every 3 seconds, up to 24 mobs in total including hostiles), and despawn when
+  no player is within 96 blocks. They have simple wandering AI (no pathfinding, jumping only as
+  one-block height steps, no avoidance beyond water/cliffs), gravity snapping, fixed health and
+  fixed drops.
+- Hostile mobs exist: zombie, skeleton, creeper and spider. One spawn attempt runs every second
+  per world: on solid ground 24..48 blocks from a random living non-spectator player, where the
+  block light and (during daytime) the sky light are at most 7; up to 20 hostiles live at once,
+  gamerule `doMobSpawning` must be true and the difficulty must not be peaceful (peaceful removes
+  all hostiles). Zombies and skeletons burn under open daytime sky (1 damage per second when sky
+  light ≥ 15 and block light ≥ 14). Hostiles chase the nearest player within their follow range
+  (12..16 blocks) in a straight line with one-block steps, with no pathfinding, no jumping over
+  walls beyond one-block steps and no line-of-sight memory; hostiles despawn when no player is
+  within 128 blocks (passive mobs despawn beyond 96 blocks). Melee damage scales with difficulty
+  (easy 66 %, normal 100 %, hard 150 %): zombie 3,
+  spider 2 (16 health, faster). Skeletons fire an arrow entity every 2 seconds within 12 blocks
+  when they have line of sight; arrows fly with light gravity (0.05 blocks/tick² downward), hurt
+  players for 3 damage, are removed on hit, on a solid block or after 10 seconds, and are never saved. Creepers
+  light a 30-tick fuse within 3 blocks (or keep burning if already lit within 6 blocks) and
+  explode with radius 3: blocks in a sphere are removed (bedrock, obsidian, liquids and air are
+  kept, drops are random 30 %), players within 6 blocks take up to 14 damage on normal. There is
+  no explosion packet, particles, sounds or knockback, and explosions ignore mobs. Players deal a
+  fixed 2 hearts (4 health points) per hit to any mob.
+- Mobs (passive and hostile) and item entities are saved to and reloaded from chunk NBT: on
+  autosave, chunk eviction and shutdown, live mobs and item entities are written to the
+  `entities` list of their chunk (`id`, `Pos`, `Motion`, `Rotation`, `Health`, `UUID`, item stack,
+  `Age`, `PickupDelay`), and when a chunk is sent to a player its saved entities come back to
+  life. Simplified NBT only: no variant data (sheep wool colour, rabbit type, baby flag),
+  breeding, taming, leads, riding, equipment, sounds, animations, head rotation packets or
+  knockback. Arrows, experience orbs, NPCs and other entity types are not implemented. A player
+  who joins while a mob is outside 128 blocks receives its spawn bundle when they come within 128
+  blocks (refreshed every half second), and the entity is removed from their client beyond 140
+  blocks.
 - Other players are visible as entities (tab list, spawn bundle, metadata, attributes). When a
   player or mob moves or rotates, observers within range receive a `TeleportEntity` snapshot with
   the new position and rotation (no relative move packets, no velocity, no interpolation, no
@@ -117,12 +158,30 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
 - PvP damage is controlled by the `pvp` gamerule. `/kill` bypasses creative invulnerability like
   vanilla; other players see hurt/death/respawn through broadcast hurt/death events, health
   metadata and a teleport on respawn.
-- Inventory is a single 46-slot array with item id and count only. Item data components are never
-  encoded. There are no container windows, crafting, smelting, enchanting, anvils, trading,
-  armour slots, offhand use or drag/click handling; the drop-key action (Q / Ctrl+Q) spawns an
-  item entity in front of the player, and broken blocks in survival drop item entities. Dropped
-  item entities and mob drops have simple gravity/ground physics, are picked up within 1.5 blocks
-  after a short delay and despawn after 5 minutes; they are not saved to disk.
+- Inventory is a 46-slot array with item id and count only. Item data components are never
+  encoded or preserved: custom names, enchantments, potion contents, durability, banner
+  patterns, shulker contents and similar data are lost. Containers cover the inventory 2×2
+  crafting grid, crafting table 3×3, single chests (27 slots) and furnaces (3 slots). The
+  vanilla container click protocol modes 0–4 (left, right, shift-click, number key/offhand swap,
+  drop key) are handled server-side and every click answers with a full `container_set_content`
+  resync of the open window and cursor stack (state id increments; there is no client
+  prediction rollback because nothing is predicted). Drag modes (mode 5) are ignored, `place_recipe`
+  is ignored and resyncs, and `container_button_click` is ignored. No double chests, barrels,
+  hoppers, dispensers, droppers, brewing stands, enchanting tables, anvils, trading, armour slots
+  in the inventory menu, offhand use, item eating or buckets. Crafting and smelting use recipes
+  extracted from the official 26.3 data: shaped recipes (trimmed bounding box, mirrored variants
+  allowed), shapeless recipes and furnace smelting; special recipes (fireworks, banners, maps,
+  repairs, shulker colouring, tipped arrows, ...) and blasting, smoking, campfire cooking,
+  stonecutting and smithing are not supported. The recipe book payload is vanilla data, but its
+  auto-fill button is not implemented. Furnace fuel uses a small hand-written table (coal,
+  charcoal, coal block, lava bucket, blaze rod, dried kelp block, stick, bamboo, wooden items,
+  planks, logs, saplings); a fuel item is consumed without remainder (a lava bucket does not give
+  a bucket back), wet sponges do not dry and no experience is given. Items left in a crafting
+  grid or on the cursor are returned to the inventory or dropped on close; items in a broken
+  chest or furnace drop as item entities. The drop-key action (Q / Ctrl+Q) spawns an item entity
+  in front of the player, and broken blocks in survival drop item entities. Dropped item entities
+  and mob drops have simple gravity/ground physics, are picked up within 1.5 blocks after a short
+  delay and despawn after 5 minutes; they are saved to chunk NBT with the other entities.
 - `/give` places stacks in the hotbar first, then the main inventory, merges into existing stacks,
   clamps count to 1..64 and ignores item components (`give stone 3` uses registry ids).
 - Gamemode changes update abilities and broadcast game event + player info, but adventure/spectator
@@ -143,7 +202,7 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
 - Commands: 27 commands, implemented with simple whitespace parsing rather than a Brigadier
   runtime. The command tree advertises argument types for client completion, and the server
   handles completion for command names plus players, selectors (`/kill`, `/clear`), game modes,
-  items (`/give`), passive mobs (`/summon`), weather, difficulty, time, game rules and whitelist
+  items (`/give`), mobs (`/summon`), weather, difficulty, time, game rules and whitelist
   subcommands. Items and mobs are suggested without the `minecraft:` prefix; coordinate and NBT
   completion is not provided.
 - `/tp` supports `/tp <player>`, `/tp <player> <target>`, `/tp <x> <y> <z>` and
@@ -152,7 +211,8 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
   `/kill` and `/clear` accept player names and `@s`, `@p`, `@a`, `@r`; other commands accept names
   only. There is no `/execute`, `/effect`, `/xp`, `/title`, `/tellraw`, `/setworldspawn`,
   `/particle`, `/playsound` or `/locate`.
-- `/summon` only creates the five passive mobs; other entity types are rejected with a message.
+- `/summon` creates the nine supported mobs (five passive: cow, pig, sheep, chicken, rabbit; four
+  hostile: zombie, skeleton, creeper, spider); other entity types are rejected with a message.
 - No permissions beyond the `ops` list; no ranks, no LuckPerms-style system.
 
 ## Persistence
@@ -161,12 +221,14 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
   regenerated on next start; saved terrain edits persist.
 - The chunk NBT writer emits the fields needed by Aether: Status full, sections with block
   states (palette while at most 256 distinct states, otherwise direct 16-bit global ids), biome
-  palettes, SkyLight, Heightmaps (all four names carry Aether's top-non-air formula), WorldSurface
-  heightmaps, PostProcessing, isLightOn, empty `block_entities`, `block_ticks` and `fluid_ticks`
-  lists, `structures`, DataVersion 5023 and an empty `entities` list for new chunks. It does not
-  reproduce every field a vanilla 26.3 server writes; entities and mobs are never populated (an
-  existing `entities` list from a loaded chunk is preserved unchanged), and there is no scheduled
-  tick or structure data beyond the empty skeleton.
+  palettes, SkyLight, BlockLight (computed when the chunk was lit; flat light layout before any
+  change), Heightmaps (all four names carry Aether's top-non-air formula), PostProcessing,
+  isLightOn, `block_entities` (chests and furnaces with items, burn and cook timers), `entities`
+  (live mobs and item entities), empty `block_ticks` and `fluid_ticks` lists, `structures` and
+  DataVersion 5023 (a new untouched chunk starts with empty `block_entities` and `entities`
+  lists). It does not reproduce every field a vanilla 26.3 server writes, and there is no
+  scheduled tick or structure data beyond the empty skeleton (pending fluid and gravity updates
+  are not saved).
 - World files written by Aether were not loaded in a vanilla 26.3 server; interoperability is not
   claimed.
 - A chunk loaded from a region file keeps its original NBT compound; saving overwrites the keys
@@ -182,8 +244,10 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
   changed at runtime.
 - `level.dat` is a minimal 26.3-shaped file plus Aether's `GameRules`, `raining` and `thundering`
   fields. Vanilla auxiliary data files (world clocks, game rules outside the six supported names,
-  random sequences, raids, world border, scoreboard, chunk tickets, stats,
-  advancements, session lock) are not written.
+  random sequences, raids, world border, scoreboard, chunk tickets, stats, advancements, session
+  lock) are not written. Mob and item entities are stored in the chunk `entities` list (not in a
+  separate `entities/` region folder), and chest/furnace block entities live in the chunk
+  `block_entities` list.
 - Player data is a simplified `.dat` file. Effects, ender chest, advancements, statistics, recipe
   book, score, air, fire, attributes, spawn tracking and many other fields are not stored. A player
   joining for the first time gets the world spawn point.
@@ -196,10 +260,16 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
 
 ## Networking and operations
 
-- View distance is clamped to 2..8. All chunks in the view square are sent at join; later only
-  chunk-border crossings trigger resends. Chunk encoding is uncached and Chunk Batch Received flow
-  control from the client is ignored (chunks are sent in one batch at join, followed by one
-  batch-finished packet).
+- View distance is clamped to 2..8. Chunks in the view square are queued at join and when the
+  player crosses a chunk border, then sent in `chunk_batch_start` / `chunk_batch_finished`
+  batches by a per-tick sender: at most `chunks_per_tick` chunks per batch (from the client's
+  `chunk_batch_received`, 7 by default before the first report, clamped to 1..64), at most four
+  unacknowledged batches, and a 2-second timeout so a client that never acknowledges batches still
+  receives chunks. Encoded chunk packets are cached per chunk and reused while the chunk's block/
+  light version and block entity version are unchanged (cache capped at 1024 chunks, cleared when
+  full and on chunk eviction). Block, entity, container and light update packets are sent
+  immediately outside chunk batches. The exact vanilla batch scheduler (frame-time based batch
+  size calculator and in-flight limits) is not reproduced.
 - No RCON, query protocol, Prometheus/HTTP endpoint or external admin API. Console input only
   (stdin).
 - Metrics are in-memory only; the console `metrics` command prints tick average, p95, max, TPS
@@ -219,7 +289,7 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
 
 - Built and tested on Windows x64 with Rust stable. The code is cross-platform, but Linux and macOS
   were not run.
-- No fuzzing, no property tests beyond unit tests, no CI pipeline, no load test with more than two
-  simultaneous test clients.
+- No fuzzing, no property tests beyond unit tests, no CI pipeline, no load test with more than
+  five simultaneous test clients.
 - The encryption path is covered by unit tests; the end-to-end online login path is untested.
 - No official client test, no screenshot or visual verification of the world in a client.

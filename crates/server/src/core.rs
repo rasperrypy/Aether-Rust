@@ -2,7 +2,7 @@
 //! block changes and world saving.
 
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -56,12 +56,28 @@ struct Player {
     teleport_id: i32,
     pending_keepalive: Option<(i64, Instant)>,
     sent_chunks: HashSet<(i32, i32)>,
+    /// Chunks in view that are not sent yet (paced by chunk batch flow control).
+    chunk_queue: VecDeque<(i32, i32)>,
+    /// Chunks per tick reported by the client (`chunk_batch_received`).
+    chunks_per_tick: f32,
+    /// Chunk batches sent and not yet acknowledged by the client.
+    unacked_batches: u32,
+    /// Tick of the last chunk batch sent.
+    last_batch_tick: u64,
     /// Passive mob entity ids currently spawned on this client.
     known_mobs: HashSet<i32>,
     center: (i32, i32),
     latency: i32,
     fall_distance: f32,
     dead: bool,
+}
+
+/// An encoded chunk packet cached for a chunk content version and block
+/// entity version.
+struct CachedChunkPacket {
+    bytes: Vec<u8>,
+    world_version: u64,
+    be_version: u64,
 }
 
 /// A dropped item lying in the world (simple physics, pickup and despawn).
@@ -158,6 +174,11 @@ pub struct Core {
     delayed_set: HashSet<(i32, i32, i32)>,
     /// Chunks whose light must be recomputed after block changes.
     pending_light: HashSet<(i32, i32)>,
+    /// Encoded chunk packets keyed by chunk (see `CachedChunkPacket`).
+    chunk_cache: HashMap<(i32, i32), CachedChunkPacket>,
+    /// Latest block entity change version per chunk.
+    chunk_be_versions: HashMap<(i32, i32), u64>,
+    chunk_be_clock: u64,
 }
 
 impl Core {
@@ -231,6 +252,9 @@ impl Core {
             delayed_blocks: BinaryHeap::new(),
             delayed_set: HashSet::new(),
             pending_light: HashSet::new(),
+            chunk_cache: HashMap::new(),
+            chunk_be_versions: HashMap::new(),
+            chunk_be_clock: 0,
         }
     }
 
@@ -254,13 +278,10 @@ impl Core {
                 _ = timer.wait() => {
                     let started = Instant::now();
                     self.tick();
-                    if (93..=98).contains(&self.tick_count) { eprintln!("LOOP after tick {}", self.tick_count); }
                     self.metrics.record_tick(started.elapsed().as_secs_f64() * 1000.0);
                 }
             }
-            if (93..=98).contains(&self.tick_count) { eprintln!("LOOP before flush {} pending={:?}", self.tick_count, self.pending_light); }
             self.flush_light_updates();
-            if (93..=98).contains(&self.tick_count) { eprintln!("LOOP after flush {}", self.tick_count); }
             self.process_kicks();
             if self.shutdown_now {
                 break;
@@ -579,6 +600,10 @@ impl Core {
             teleport_id: 0,
             pending_keepalive: None,
             sent_chunks: HashSet::new(),
+            chunk_queue: VecDeque::new(),
+            chunks_per_tick: 7.0,
+            unacked_batches: 0,
+            last_batch_tick: 0,
             known_mobs: HashSet::new(),
             center: (0, 0),
             latency: 0,
@@ -977,6 +1002,13 @@ impl Core {
             }
             S::ContainerClose { window_id } => self.handle_container_close(conn, window_id),
             S::ContainerButtonClick { .. } => {}
+            S::ChunkBatchReceived { chunks_per_tick } => {
+                if let Some(p) = self.players.get_mut(&conn) {
+                    let rate = if chunks_per_tick.is_finite() && chunks_per_tick > 0.0 { chunks_per_tick } else { 7.0 };
+                    p.chunks_per_tick = rate.clamp(1.0, 64.0);
+                    p.unacked_batches = p.unacked_batches.saturating_sub(1);
+                }
+            }
             S::SetCreativeModeSlot { slot, item } => self.handle_creative_slot(conn, slot, item),
             S::PlaceRecipe { .. } => {
                 // Recipe auto-fill is not implemented; resync the menu to
@@ -1152,33 +1184,9 @@ impl Core {
         if let Some((x, z)) = center {
             self.queue_packet(conn, &Clientbound::SetCenterChunk { x, z });
         }
-        if needed.is_empty() {
-            let mut forgotten: Vec<(i32, i32)> = Vec::new();
-            if let Some(p) = self.players.get_mut(&conn) {
-                p.sent_chunks.retain(|&(x, z)| {
-                    let inside = (x - cx).abs() <= radius && (z - cz).abs() <= radius;
-                    if !inside {
-                        forgotten.push((x, z));
-                    }
-                    inside
-                });
-            }
-            for (x, z) in forgotten {
-                self.queue_packet(conn, &Clientbound::ForgetLevelChunk { x, z });
-            }
-            if let Some(p) = self.players.get_mut(&conn) {
-                p.center = (cx, cz);
-            }
-            return;
-        }
-        self.queue_packet(conn, &Clientbound::ChunkBatchStart);
-        for &(x, z) in &needed {
-            let blocks = self.chunk_block_entities(x, z);
-            let packet = self.world.chunk_packet_with_blocks(x, z, &blocks);
-            self.send_to(conn, packet);
-            self.metrics.chunks_sent += 1;
-        }
-        self.queue_packet(conn, &Clientbound::ChunkBatchFinished { batch_size: needed.len() as i32 });
+        // Chunks that left the view are forgotten; chunks still queued for
+        // sending are dropped from the queue with them. Needed chunks join
+        // the send queue and are sent by `tick_chunk_sending` in batches.
         let mut forgotten: Vec<(i32, i32)> = Vec::new();
         if let Some(p) = self.players.get_mut(&conn) {
             p.center = (cx, cz);
@@ -1189,21 +1197,111 @@ impl Core {
                 }
                 inside
             });
+            let sent = &p.sent_chunks;
+            p.chunk_queue.retain(|key| sent.contains(key));
             for &key in &needed {
                 p.sent_chunks.insert(key);
+                p.chunk_queue.push_back(key);
             }
         }
         for (x, z) in forgotten {
             self.queue_packet(conn, &Clientbound::ForgetLevelChunk { x, z });
         }
-        // Bring saved mobs and item entities of the new chunks back to life
-        // after their chunk packets are queued.
-        for &(x, z) in &needed {
-            self.load_chunk_entities(x, z);
+    }
+
+    /// Returns the encoded chunk packet for a chunk, reusing the cached bytes
+    /// while neither the chunks blocks/light nor its block entities changed.
+    fn cached_chunk_packet(&mut self, cx: i32, cz: i32) -> Vec<u8> {
+        let world_version = self.world.chunk_version(cx, cz);
+        let be_version = self.chunk_be_versions.get(&(cx, cz)).copied().unwrap_or(0);
+        if let Some(cached) = self.chunk_cache.get(&(cx, cz)) {
+            if cached.world_version == world_version && cached.be_version == be_version {
+                return cached.bytes.clone();
+            }
+        }
+        let blocks = self.chunk_block_entities(cx, cz);
+        let bytes = self.world.chunk_packet_with_blocks(cx, cz, &blocks);
+        if self.chunk_cache.len() >= 1024 {
+            self.chunk_cache.clear();
+        }
+        self.chunk_cache.insert((cx, cz), CachedChunkPacket { bytes: bytes.clone(), world_version, be_version });
+        bytes
+    }
+
+    /// Marks the cached chunk packets of a chunk as stale after a block
+    /// entity change (items, furnace timers).
+    fn bump_chunk_be_version(&mut self, x: i32, z: i32) {
+        let key = (x >> 4, z >> 4);
+        self.chunk_be_clock = self.chunk_be_clock.wrapping_add(1);
+        self.chunk_be_versions.insert(key, self.chunk_be_clock);
+        self.chunk_cache.remove(&key);
+    }
+
+    /// Chunk batch flow control: sends queued view chunks in `chunk_batch_start`
+    /// / `chunk_batch_finished` batches, at most `chunks_per_tick` per batch
+    /// (from the client's `chunk_batch_received`, 7 by default). At most 4
+    /// batches stay unacknowledged; a client that never acknowledges batches
+    /// still receives chunks after a timeout so it cannot stall forever.
+    fn tick_chunk_sending(&mut self) {
+        const MAX_UNACKED_BATCHES: u32 = 4;
+        const BATCH_TIMEOUT_TICKS: u64 = 40;
+        let conns: Vec<u64> = self.players.keys().copied().collect();
+        for conn in conns {
+            let (allowed, limit) = match self.players.get(&conn) {
+                Some(p) if !p.chunk_queue.is_empty() => {
+                    let allowed = p.unacked_batches < MAX_UNACKED_BATCHES
+                        || self.tick_count.saturating_sub(p.last_batch_tick) >= BATCH_TIMEOUT_TICKS;
+                    let rate = if p.chunks_per_tick.is_finite() && p.chunks_per_tick > 0.0 {
+                        p.chunks_per_tick as f64
+                    } else {
+                        7.0
+                    };
+                    let limit = (rate.floor() as i64).clamp(1, 64) as usize;
+                    (allowed, limit)
+                }
+                _ => continue,
+            };
+            if !allowed {
+                continue;
+            }
+            let mut batch: Vec<(i32, i32)> = Vec::new();
+            if let Some(p) = self.players.get_mut(&conn) {
+                while batch.len() < limit {
+                    let Some(key) = p.chunk_queue.pop_front() else { break };
+                    if p.sent_chunks.contains(&key) {
+                        batch.push(key);
+                    }
+                }
+            }
+            if batch.is_empty() {
+                continue;
+            }
+            self.queue_packet(conn, &Clientbound::ChunkBatchStart);
+            for &(x, z) in &batch {
+                let packet = self.cached_chunk_packet(x, z);
+                self.send_to(conn, packet);
+                self.metrics.chunks_sent += 1;
+            }
+            self.queue_packet(conn, &Clientbound::ChunkBatchFinished { batch_size: batch.len() as i32 });
+            if let Some(p) = self.players.get_mut(&conn) {
+                p.unacked_batches = p.unacked_batches.saturating_add(1);
+                p.last_batch_tick = self.tick_count;
+            }
+            // Bring saved mobs and item entities of the new chunks back to
+            // life once their chunk packets are on the wire.
+            for &(x, z) in &batch {
+                self.load_chunk_entities(x, z);
+            }
         }
     }
 
     fn sync_slot(&mut self, conn: u64, slot: usize) {
+        // While a chest, furnace or crafting table is open, the client only
+        // listens to its window (id 1): resync that menu instead of window 0.
+        if self.menus.get(&conn).map(|m| m.window_id != 0).unwrap_or(false) {
+            self.sync_menu(conn);
+            return;
+        }
         self.container_state = self.container_state.wrapping_add(1);
         let Some(item) = self.players.get(&conn).and_then(|p| p.inventory.get(slot).copied()) else { return };
         self.queue_packet(
@@ -1213,6 +1311,10 @@ impl Core {
     }
 
     fn sync_inventory(&mut self, conn: u64) {
+        if self.menus.get(&conn).map(|m| m.window_id != 0).unwrap_or(false) {
+            self.sync_menu(conn);
+            return;
+        }
         self.container_state = self.container_state.wrapping_add(1);
         let Some(items) = self.players.get(&conn).map(|p| p.inventory.clone()) else { return };
         self.queue_packet(
@@ -1227,21 +1329,11 @@ impl Core {
 
     /// Schedules a delayed check when the block at this position can react.
     fn schedule_check(&mut self, x: i32, y: i32, z: i32, delay: u64) {
-        let dbg = x == -4 && y == -60 && z == 5;
         if !(MIN_Y..=MAX_Y).contains(&y) || !self.block_reactive(x, y, z) {
-            if dbg {
-                eprintln!("SCHED -4 rejected y={} reactive={}", y, self.block_reactive(x, y, z));
-            }
             return;
         }
         if self.delayed_set.insert((x, y, z)) {
-            let due = self.tick_count + delay.max(1);
-            if dbg {
-                eprintln!("SCHED -4 due {} tick {}", due, self.tick_count);
-            }
-            self.delayed_blocks.push(Reverse((due, x, y, z)));
-        } else if dbg {
-            eprintln!("SCHED -4 already pending at tick {}", self.tick_count);
+            self.delayed_blocks.push(Reverse((self.tick_count + delay.max(1), x, y, z)));
         }
     }
 
@@ -1283,13 +1375,7 @@ impl Core {
             }
             self.delayed_blocks.pop();
             self.delayed_set.remove(&(x, y, z));
-            if x == -4 && y == -60 && z == 5 {
-                eprintln!("POP -4 at tick {}", self.tick_count);
-            }
             processed += 1;
-            if processed == 1024 {
-                eprintln!("SCHED CAP tick {} heap={}", self.tick_count, self.delayed_blocks.len());
-            }
             let state = self.world.get_block(x, y, z);
             let Some(name) = data::block_name(state) else { continue };
             if is_gravity_block(name) {
@@ -1420,7 +1506,7 @@ impl Core {
     }
 
     /// Expected level of a flowing water block (see `fluid_expected_level`).
-    fn water_expected_level(&self, x: i32, y: i32, z: i32, _current: u8) -> Option<u8> {
+    fn water_expected_level(&self, x: i32, y: i32, z: i32) -> Option<u8> {
         self.fluid_expected_level(x, y, z, false, 7)
     }
 
@@ -1445,7 +1531,7 @@ impl Core {
                 self.place_water(x, y, z, 0);
                 return;
             }
-            match self.water_expected_level(x, y, z, level) {
+            match self.water_expected_level(x, y, z) {
                 None => {
                     self.remove_fluid(x, y, z);
                     return;
@@ -1533,7 +1619,7 @@ impl Core {
 
     /// Expected lava level: like water, but lava only spreads three blocks in
     /// the overworld (levels 1..3).
-    fn lava_expected_level(&self, x: i32, y: i32, z: i32, _current: u8) -> Option<u8> {
+    fn lava_expected_level(&self, x: i32, y: i32, z: i32) -> Option<u8> {
         self.fluid_expected_level(x, y, z, true, 3)
     }
 
@@ -1544,21 +1630,16 @@ impl Core {
     fn tick_lava(&mut self, x: i32, y: i32, z: i32, state: u32) {
         let Some(level) = Self::lava_level(state) else { return };
         if level != 0 {
-            let dbg = z == 5 && y == -60 && (-8..=-3).contains(&x);
-            match self.lava_expected_level(x, y, z, level) {
+            match self.lava_expected_level(x, y, z) {
                 None => {
-                    if dbg { eprintln!("LAVA ({x},{z}) lvl {level} -> dry"); }
                     self.remove_fluid(x, y, z);
                     return;
                 }
                 Some(want) if want != level => {
-                    if dbg { eprintln!("LAVA ({x},{z}) lvl {level} -> {want}"); }
                     self.place_lava(x, y, z, want);
                     return;
                 }
-                other => {
-                    if dbg { eprintln!("LAVA ({x},{z}) lvl {level} stable {other:?}"); }
-                }
+                _ => {}
             }
         }
         let falling = level >= 8;
@@ -1747,8 +1828,8 @@ impl Core {
         else {
             return;
         };
-        if gamemode != 0 && gamemode != 1 {
-            return; // only survival and creative can place blocks
+        if gamemode == 3 {
+            return; // spectators cannot interact with blocks
         }
         // Interact with container and crafting blocks before item use.
         let (ix, iy, iz) = match face {
@@ -1797,6 +1878,9 @@ impl Core {
                 self.open_menu(conn, kind, pos);
                 return;
             }
+        }
+        if gamemode != 0 && gamemode != 1 {
+            return; // only survival and creative can place blocks
         }
         if item.is_empty() {
             return;
@@ -1966,10 +2050,16 @@ impl Core {
                 if let Some(be) = pos.and_then(|p| self.block_entities.get_mut(&p)) {
                     be.slots.copy_from_slice(&slots[..27]);
                 }
+                if let Some((x, _, z)) = pos {
+                    self.bump_chunk_be_version(x, z);
+                }
             }
             MenuKind::Furnace => {
                 if let Some(be) = pos.and_then(|p| self.block_entities.get_mut(&p)) {
                     be.slots.copy_from_slice(&slots[..3]);
+                }
+                if let Some((x, _, z)) = pos {
+                    self.bump_chunk_be_version(x, z);
                 }
             }
         }
@@ -2015,8 +2105,6 @@ impl Core {
     /// inventory (dropping what does not fit).
     fn return_menu_items(&mut self, conn: u64) {
         let Some(menu) = self.menus.remove(&conn) else { return };
-        let (sync_window, kind) = (menu.window_id, menu.kind);
-        let _ = (sync_window, kind);
         let mut leftover = Vec::new();
         for stack in menu.grid.into_iter().chain(std::iter::once(menu.carried)) {
             if stack.is_empty() {
@@ -2183,6 +2271,7 @@ impl Core {
         if let Some(kind) = new_kind {
             self.block_entities.insert((x, y, z), BlockEntity::new(kind));
         }
+        self.bump_chunk_be_version(x, z);
     }
 
     /// Block entity list for a chunk packet (data without x/y/z).
@@ -2198,9 +2287,25 @@ impl Core {
         out
     }
 
-    /// Block entity tags grouped by chunk for world saving.
-    fn block_entity_tags_by_chunk(&self) -> HashMap<(i32, i32), Vec<Tag>> {
+    /// Block entity tags grouped by chunk for world saving. Chunks whose
+    /// block entities were handed to the simulation get an entry even when
+    /// they hold none any more (so removed chests/furnaces are cleared on
+    /// disk), while chunks never loaded keep their saved list untouched.
+    fn block_entity_tags_by_chunk(&mut self) -> HashMap<(i32, i32), Vec<Tag>> {
+        let mut live_keys: Vec<(i32, i32)> = self.block_entities.keys().map(|(x, _, z)| (x >> 4, z >> 4)).collect();
+        live_keys.sort_unstable();
+        live_keys.dedup();
+        for key in live_keys {
+            if !self.block_entity_chunks_loaded.contains(&key) && self.world.is_chunk_loaded(key.0, key.1) {
+                self.load_chunk_block_entities(key.0, key.1);
+            }
+        }
         let mut map: HashMap<(i32, i32), Vec<Tag>> = HashMap::new();
+        for &key in &self.block_entity_chunks_loaded {
+            if self.world.is_chunk_loaded(key.0, key.1) {
+                map.entry(key).or_default();
+            }
+        }
         for (&(x, y, z), be) in &self.block_entities {
             let key = (x >> 4, z >> 4);
             map.entry(key).or_default().push(Tag::Compound(be.to_tag(Some((x, y, z)))));
@@ -2215,6 +2320,9 @@ impl Core {
             return;
         }
         let list = self.world.take_chunk_block_entities(cx, cz);
+        if list.is_empty() {
+            return;
+        }
         for c in list {
             let Some(be) = BlockEntity::from_tag(&c) else { continue };
             let (Some(x), Some(y), Some(z)) = (c.get_i32("x"), c.get_i32("y"), c.get_i32("z")) else { continue };
@@ -2227,6 +2335,7 @@ impl Core {
             }
             self.block_entities.insert((x, y, z), be);
         }
+        self.bump_chunk_be_version(cx << 4, cz << 4);
     }
 
     /// Advances every loaded furnace and updates block state (lit) plus the
@@ -2244,10 +2353,13 @@ impl Core {
             be.tick_furnace();
             let after = be.clone();
             let slots_changed = before.slots != after.slots;
+            let props = after.props();
+            if slots_changed || before.props() != props {
+                self.bump_chunk_be_version(key.0, key.2);
+            }
             if (before.burn_time > 0) != (after.burn_time > 0) {
                 self.set_furnace_lit(key.0, key.1, key.2, after.burn_time > 0);
             }
-            let props = after.props();
             let viewers: Vec<u64> = self.menus.iter().filter(|(_, m)| m.pos == Some(key)).map(|(c, _)| *c).collect();
             for conn in viewers {
                 if slots_changed {
@@ -2564,8 +2676,31 @@ impl Core {
     }
 
     /// Serializes every live mob and item entity into chunk NBT compounds.
-    fn entity_tags_by_chunk(&self) -> HashMap<(i32, i32), Vec<Tag>> {
+    /// Chunks whose saved entities were handed to the simulation get an entry
+    /// even when they hold none any more (clearing dead entities on disk);
+    /// chunks not loaded yet keep their saved list untouched. A chunk that
+    /// received live entities before its saved ones were loaded is loaded
+    /// first so both are merged.
+    fn entity_tags_by_chunk(&mut self) -> HashMap<(i32, i32), Vec<Tag>> {
+        let mut live_keys: Vec<(i32, i32)> = self
+            .mobs
+            .values()
+            .map(|m| ((m.x.floor() as i32) >> 4, (m.z.floor() as i32) >> 4))
+            .chain(self.entities.values().map(|e| ((e.x.floor() as i32) >> 4, (e.z.floor() as i32) >> 4)))
+            .collect();
+        live_keys.sort_unstable();
+        live_keys.dedup();
+        for key in live_keys {
+            if !self.entity_chunks_loaded.contains(&key) && self.world.is_chunk_loaded(key.0, key.1) {
+                self.load_chunk_entities(key.0, key.1);
+            }
+        }
         let mut map: HashMap<(i32, i32), Vec<Tag>> = HashMap::new();
+        for &key in &self.entity_chunks_loaded {
+            if self.world.is_chunk_loaded(key.0, key.1) {
+                map.entry(key).or_default();
+            }
+        }
         for mob in self.mobs.values() {
             let key = ((mob.x.floor() as i32) >> 4, (mob.z.floor() as i32) >> 4);
             let mut c = Compound::new();
@@ -2739,6 +2874,9 @@ impl Core {
             p.z = sz;
             p.on_ground = true;
             p.sent_chunks.clear();
+            p.chunk_queue.clear();
+            p.unacked_batches = 0;
+            p.known_mobs.clear();
             p.center = (scx, scz);
         }
         self.queue_packet(
@@ -2803,6 +2941,94 @@ impl Core {
             });
         }
         self.send_view_chunks(conn, scx, scz, Some((scx, scz)));
+        self.resend_entities_to(conn);
+    }
+
+    /// Re-sends nearby entities to a respawned player: the client resets its
+    /// level on `Respawn`, so other players, mobs and dropped items must be
+    /// announced again (the known mob set is rebuilt at the same time).
+    fn resend_entities_to(&mut self, conn: u64) {
+        let ids = self.world.ids.clone();
+        let others: Vec<u64> = self.players.keys().copied().filter(|c| *c != conn).collect();
+        for other in others {
+            let Some(p) = self.players.get(&other) else { continue };
+            let (uuid, eid, ox, oy, oz, oyaw, opitch, ohealth) = (p.uuid, p.entity_id, p.x, p.y, p.z, p.yaw, p.pitch, p.health);
+            self.queue_packet(conn, &Clientbound::BundleDelimiter);
+            self.queue_packet(
+                conn,
+                &Clientbound::AddEntity {
+                    entity_id: eid,
+                    uuid,
+                    entity_type: ids.player_entity_type,
+                    x: ox,
+                    y: oy,
+                    z: oz,
+                    velocity: [0.0; 3],
+                    yaw: oyaw,
+                    pitch: opitch,
+                    head_yaw: oyaw,
+                    data: 0,
+                },
+            );
+            self.queue_packet(conn, &Clientbound::SetEntityData { entity_id: eid, metadata: vec![MetadataEntry::health(ohealth)] });
+            self.queue_packet(conn, &Clientbound::UpdateAttributes { entity_id: eid, attributes: self.player_attributes() });
+            self.queue_packet(conn, &Clientbound::BundleDelimiter);
+        }
+        let Some((px, pz)) = self.players.get(&conn).map(|p| (p.x, p.z)) else { return };
+        let mob_ids: Vec<i32> = self.mobs.keys().copied().collect();
+        let mut known: HashSet<i32> = HashSet::new();
+        for eid in mob_ids {
+            let packets = self.mobs.get(&eid).and_then(|mob| {
+                if (mob.x - px).powi(2) + (mob.z - pz).powi(2) <= 128.0 * 128.0 {
+                    Some(self.mob_spawn_packets(mob))
+                } else {
+                    None
+                }
+            });
+            if let Some(packets) = packets {
+                for packet in packets {
+                    self.queue_packet(conn, &packet);
+                }
+                known.insert(eid);
+            }
+        }
+        if let Some(p) = self.players.get_mut(&conn) {
+            p.known_mobs = known;
+        }
+        let near_items: Vec<(i32, Uuid, ItemStack, f64, f64, f64, [f64; 3])> = self
+            .entities
+            .iter()
+            .filter(|(_, e)| (e.x - px).powi(2) + (e.z - pz).powi(2) <= 128.0 * 128.0)
+            .map(|(eid, e)| (*eid, Uuid::from_i128(rand::random()), e.item, e.x, e.y, e.z, [e.vx, e.vy, e.vz]))
+            .collect();
+        let item_type = data::entity_type_id("minecraft:item").unwrap_or(72);
+        for (eid, uuid, item, x, y, z, velocity) in near_items {
+            self.queue_packet(conn, &Clientbound::BundleDelimiter);
+            self.queue_packet(
+                conn,
+                &Clientbound::AddEntity {
+                    entity_id: eid,
+                    uuid,
+                    entity_type: item_type,
+                    x,
+                    y,
+                    z,
+                    velocity,
+                    yaw: 0.0,
+                    pitch: 0.0,
+                    head_yaw: 0.0,
+                    data: 0,
+                },
+            );
+            self.queue_packet(
+                conn,
+                &Clientbound::SetEntityData {
+                    entity_id: eid,
+                    metadata: vec![MetadataEntry { index: 8, value: MetadataValue::Slot(item) }],
+                },
+            );
+            self.queue_packet(conn, &Clientbound::BundleDelimiter);
+        }
     }
 
     /// Maximum stack size for an item (simplified: 64 for blocks and
@@ -3819,9 +4045,11 @@ impl Core {
                     self.entities.remove(&eid);
                 }
             }
-            for key in removed_keys {
-                self.entity_chunks_loaded.remove(&key);
-                self.block_entity_chunks_loaded.remove(&key);
+            for key in &removed_keys {
+                self.entity_chunks_loaded.remove(key);
+                self.block_entity_chunks_loaded.remove(key);
+                self.chunk_cache.remove(key);
+                self.chunk_be_versions.remove(key);
             }
             debug!("evicted {} chunks from memory", removed.len());
         }
@@ -3887,6 +4115,7 @@ impl Core {
             self.queue_packet(other, &packet);
         }
         self.send_view_chunks(conn, cx, cz, Some((cx, cz)));
+        self.check_menu_distance(conn);
     }
 
     fn handle_command(&mut self, conn: u64, raw: &str) {
@@ -4569,30 +4798,21 @@ impl Core {
 
     fn tick(&mut self) {
         self.tick_count += 1;
-        if self.tick_count % 20 == 0 {
-            eprintln!("TICK {} heap={} peek={:?} pending={}", self.tick_count, self.delayed_blocks.len(), self.delayed_blocks.peek(), self.pending_light.len());
-        }
         if self.rule("doDaylightCycle") {
             self.world.time += 1;
         }
-        let dbg = (80..=115).contains(&self.tick_count);
         self.tick_keepalive();
         self.tick_items();
         self.tick_mobs();
         self.tick_furnaces();
-        if dbg { eprintln!("T{} before visibility", self.tick_count); }
         if self.tick_count % 10 == 0 {
             self.refresh_mob_visibility();
         }
-        if dbg { eprintln!("T{} before players", self.tick_count); }
         self.tick_players();
-        if dbg { eprintln!("T{} before scheduled", self.tick_count); }
+        self.tick_chunk_sending();
         self.tick_scheduled();
-        if dbg { eprintln!("T{} after scheduled", self.tick_count); }
         self.tick_weather();
-        if dbg { eprintln!("T{} before evict", self.tick_count); }
         self.tick_evict();
-        if dbg { eprintln!("T{} after evict", self.tick_count); }
         if self.tick_count % 20 == 0 {
             let packet = self.time_packet();
             self.broadcast_packet(&packet);

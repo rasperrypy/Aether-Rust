@@ -16,6 +16,7 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | Configuration replay (32 registries, tags, recipes, advancements, command tree, finish config) | Implemented, tested byte-identical | `configuration_payloads_match_embedded` in integration tests; `aether-data` tests |
 | Play entry sequence (login, position, abilities, attributes, time, weather, border, chunks, light) | Implemented, tested | Integration tests decode join packets; flat chunk equals golden capture |
 | Keep-alive, timeouts, full-outbound-channel kick | Implemented | Core event loop; unit tests for metrics/tick; not stress-tested |
+| Chunk batching (`chunk_batch_start`/`finished`, `chunk_batch_received` flow control) and encoded chunk packet cache | Implemented, tested indirectly | Every integration test joins through batched chunk sending; cache invalidated by chunk block/light and block entity versions (code inspection, no isolated cache test) |
 
 ## World and blocks
 
@@ -31,9 +32,15 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | Drop table (stone→cobblestone, grass→dirt, ores→resource, leaves→sapling, etc.) | Implemented, tested partially | Unit/integration tests cover stone, dirt, coal; rest by code inspection |
 | Block placement state helpers (log axis, stair facing/half, slab top/bottom) | Implemented | Unit tests in `aether-world` for state ids; placement logic exercised only by inspection |
 | Gravity blocks (sand, red_sand, gravel, concrete powder) fall through air, water and plants, ordered by due tick | Implemented, simplified, tested | Integration test checks sand lands on the ground and sinks through water |
-| Water spread (source spreads up to 7 blocks, falls straight down) | Implemented, simplified, tested | Integration test checks horizontal and falling water levels |
+| Dynamic lighting (sky and block light per chunk, emissive blocks, opacity, `LightUpdate` on changes, 3×3 chunk relight) | Implemented, simplified, tested | Unit test `light_updates_follow_block_changes_and_cross_borders` in `aether-world`; golden flat light test; redstone lamp/torch light exercised by integration test
+| Water flow, drying, infinite source creation and water-lava hardening (obsidian/cobblestone/stone) | Implemented, simplified, tested | Integration test `fluids_and_redstone_lite`: flow to 7 and not 8, drying, infinite source, obsidian from side water and water above lava |
+| Lava flow (3 blocks horizontally, falling) | Implemented, simplified, tested | `fluids_and_redstone_lite`: lava spreads to 3 blocks and not to the 4th |
+| Redstone-lite (wire power 15→0, lever toggle, redstone torch/block, redstone lamp) | Implemented, simplified, tested | `fluids_and_redstone_lite`: redstone block powers wire 15/14 and lamp, lever toggles power, removal turns the lamp off |
 | Plant support (short grass, poppies, dandelions, saplings pop off) | Implemented, simplified | Code inspection only |
-| Block entities, containers, redstone, lava flow, light updates, block ticks beyond gravity/water/plants | **Not implemented** | See `KNOWN_LIMITATIONS.md` |
+| Block entities, containers and crafting (chest 27 slots, furnace with lit state/progress, inventory 2×2 and table 3×3 crafting, vanilla click modes 0–4, full-window resync, block entity NBT in chunk data and packets) | Implemented, simplified, tested | Integration test `containers_crafting_chest_furnace_and_persistence` (2×2 log→planks, chest store, furnace smelt raw iron→iron ingot with lit state and properties, restart persistence, chest break drops); unit tests in `recipes.rs` and `containers.rs` |
+| Official 26.3 crafting/smelting recipes (shaped, shapeless, furnace) and item tags | Implemented, tested | TSV extracted from the official server jar; unit tests in `recipes.rs`; integration crafting/smelting |
+| Recipe book auto-fill, drag modes, double chests, special recipes, blasting/smoking/stonecutting/smithing, item components, other block entities | **Not implemented** | See `KNOWN_LIMITATIONS.md` |
+| Redstone beyond wire/lever/torch/block/lamp (repeaters, comparators, pistons, doors, buttons, pressure plates, TNT, hoppers, dispensers) | **Not implemented** | See `KNOWN_LIMITATIONS.md` |
 | Structures, ravines, full aquifers, nether, end, vanilla noise-router parity and seed compatibility | **Not implemented** | Overworld only; generator is Aether's own noise implementation (see `KNOWN_LIMITATIONS.md`) |
 
 ## Entities and gameplay
@@ -44,17 +51,19 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | Natural passive spawning (near players on grass, cap 24, timer, gamerule + config gate) | Implemented, simplified, tested | Integration test with `spawn_passive_mobs = true` sees a mob within 16 s |
 | Mob wandering AI, gravity snapping, despawn beyond 96 blocks from all players | Implemented, simplified | Code inspection; movement broadcast uses `TeleportEntity` |
 | Mob melee combat, knockback-free damage, fixed drops, removal on death | Implemented, simplified, tested | Integration test verifies cow health drop, death event, drops |
-| Mob persistence across restarts, variants, breeding, hostile mobs, projectiles | **Not implemented** | Mobs live only in memory |
+| Hostile mobs (zombie, skeleton, creeper, spider): light/difficulty-gated spawning near players, chase AI, melee attacks, skeleton arrows, creeper fuse and explosion, daylight burn, peaceful removal | Implemented, simplified, tested partially | Integration test `hostile_mobs_ai_arrows_explosions_and_persistence` covers summoned zombie chase and melee, creeper blast, skeleton arrow and melee kills; natural spawning rules, daylight burn, peaceful removal and spider are code inspection only |
+| Entity persistence (mobs and item entities saved in chunk `entities` NBT, reloaded when the chunk is sent) | Implemented, simplified, tested | `hostile_mobs_ai_arrows_explosions_and_persistence` restarts the server and sees the saved zombie again |
+| Pathfinding, knockback, variants, breeding, taming, equipment, explosion packet/sounds, arrow gravity, other hostile types | **Not implemented** | See `KNOWN_LIMITATIONS.md` |
 | Player spawning bundle, metadata, attributes, tab list, join/leave broadcast | Implemented, tested | Integration tests (join, visibility, leave) |
 | Player movement validation and broadcast snapshots | Implemented, simplified, tested | Integration tests move players and read `TeleportEntity` |
 | Item entities (drop, gravity, pickup, despawn) | Implemented, simplified, tested | Integration test drops an item, picks it up, sees it in inventory |
 | Survival: fall damage, void damage, hunger, regeneration, starvation, death, respawn | Implemented, simplified, tested partially | Integration tests cover death/respawn and keepInventory; hunger/fall by inspection |
 | PvP gamerule and player-vs-player damage | Implemented | Code inspection; unit tests for gamerules |
 | Inventory (46 slots, stack merge, sync) | Implemented, simplified, tested | Integration tests for `/give`, placement consumption, drop, pickup, `/clear`, `keepInventory` |
-| Crafting, smelting, container windows, item components, armor, food use, tools/durability | **Not implemented** | Single 46-slot array, no component data |
+| Item components, armor, food use, tools/durability, containers beyond chest/furnace/crafting table, single chest only | **Not implemented** | 46-slot array with item id and count only |
 | Weather state (clear/rain/thunder, duration timer, join sync, persistence of state and timer) | Implemented, simplified, tested | Integration test checks `/weather`, game events, timed clear, `level.dat` flags, and restart restoring rain with a decreasing timer |
 | Game rules (`doDaylightCycle`, `doMobSpawning`, `doWeatherCycle`, `keepInventory`, `naturalRegeneration`, `pvp`) | Implemented, tested partially | Integration test sets/reads rules, checks `keepInventory` and persistence |
-| Mobs saved in chunk NBT | **Not implemented** | `entities` list is empty for new chunks; existing list preserved |
+| Block entities saved in chunk NBT (`block_entities`) | Implemented, simplified, tested | `containers_crafting_chest_furnace_and_persistence` keeps a chest and a furnace across a restart (items and timers); `aether-world` chunk NBT tests cover extras |
 
 ## Commands, chat and access control
 
@@ -62,7 +71,7 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | --- | --- | --- |
 | Command tree sent in configuration | Implemented, tested | `command_tree_is_well_formed` unit test; decoded at login |
 | Command execution (27 commands) | Implemented, tested partially | Integration tests cover help, list, say, seed, time, gamemode, give, tp, setblock, fill, kill, clear, msg, summon, gamerule, weather, difficulty, save, stop, op, deop, ban, pardon, banlist, whitelist |
-| `/summon` passive mobs with relative coordinates | Implemented, tested | Integration test spawns a cow with `~` coordinates |
+| `/summon` passive and hostile mobs (cow, pig, sheep, chicken, rabbit, zombie, skeleton, creeper, spider) with relative coordinates | Implemented, tested | Integration tests spawn a cow and hostile mobs with `~` coordinates |
 | `/tp` player-to-player and coordinates, `~` relative, 4-argument form | Implemented, tested | Integration tests cover `/tp Bob` and `/tp Bob 8 ~ 8` |
 | Selectors `@s`, `@p`, `@a`, `@r` | Implemented for `/kill` and `/clear`, tested partially | Integration test covers `/clear @s`; code inspection for the rest |
 | Contextual tab completion | Implemented, tested partially | Unit tests in `commands.rs`; integration test checks `/ga` returns `gamemode` and `gamerule` |
@@ -76,6 +85,7 @@ end-to-end integration tests). It does not mean verified with the official Minec
 | Feature | Status | Evidence |
 | --- | --- | --- |
 | Anvil region files, atomic writes | Implemented, tested | Integration restart tests; `aether-storage` unit tests |
+| Chunk `entities` (mobs, items) and `block_entities` (chests, furnaces) with items, written on save/eviction/shutdown | Implemented, simplified, tested | Restart tests in `containers_crafting_chest_furnace_and_persistence` and `hostile_mobs_ai_arrows_explosions_and_persistence` |
 | `level.dat` (time, spawn, game rules, raining/thundering, DataVersion 5023) | Implemented, tested | Integration test reads `Data.GameRules` and weather fields after restart |
 | Player `.dat` (position, rotation, health, food, gamemode, inventory, selected slot) | Implemented, tested | Integration tests verify inventory and block edits after restart |
 | `world/access.json` (ops, whitelist, bans, whitelist enabled) | Implemented, tested | Integration test and `access_file_roundtrip` unit test |
@@ -85,8 +95,8 @@ end-to-end integration tests). It does not mean verified with the official Minec
 
 | Item | Status |
 | --- | --- |
-| Unit tests | 60+ across workspace crates; all pass |
-| End-to-end integration tests | 4 tests launching the real binary: status/legacy/version, full session/commands/persistence, terrain/survival/items/unload, mobs/water/weather/gamerules/completion/restart weather timer |
+| Unit tests | 81 unit tests across workspace crates (88 test functions including the 7 integration tests); all pass |
+| End-to-end integration tests | 7 tests launching the real binary: status/legacy/version, full session/commands/persistence, terrain/survival/items/unload, mobs/water/weather/gamerules/completion/restart weather timer, containers/crafting/chest/furnace/persistence, fluids/redstone-lite, hostile mobs/AI/persistence |
 | Benchmarks | `tools/benchmark` (chunk encoding, packets, AES); results in `BENCHMARKS.md` |
 | Official vanilla 26.3 client run | **Not done** |
 | Online-mode end-to-end test | **Not done** |

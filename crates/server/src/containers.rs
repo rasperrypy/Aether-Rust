@@ -349,21 +349,29 @@ pub fn layout(kind: MenuKind) -> Layout {
 pub fn max_stack_size(item_id: i32) -> i32 {
     let Some(name) = data::item_name(item_id) else { return 64 };
     let short = name.strip_prefix("minecraft:").unwrap_or(name);
-    const SINGLE: &[&str] = &[
-        "sword", "pickaxe", "shovel", "hoe", "helmet", "chestplate", "leggings", "boots", "shears", "flint_and_steel",
-        "bow", "crossbow", "trident", "shield", "bucket", "boat", "minecart", "fishing_rod", "elytra", "totem_of_undying",
-        "bed", "door", "sign", "saddle", "horse_armor", "wolf_armor", "potion", "suspicious_stew", "mushroom_stew", "beetroot_soup",
-        "rabbit_stew", "lava_bucket", "water_bucket", "milk_bucket", "powder_snow_bucket", "axolotl_bucket", "tadpole_bucket", "pufferfish_bucket", "salmon_bucket", "cod_bucket", "tropical_fish_bucket", "cake",
+    // Unstackable items: tools, armour, buckets, boats, minecarts, potions,
+    // beds, doors, signs, saddles, horse/wolf armour, stews and cake.
+    const SINGLE_EXACT: &[&str] = &[
+        "bow", "crossbow", "trident", "shield", "bucket", "flint_and_steel", "shears", "fishing_rod", "elytra",
+        "totem_of_undying", "saddle", "cake", "potion", "splash_potion", "lingering_potion", "suspicious_stew",
+        "mushroom_stew", "beetroot_soup", "rabbit_stew",
     ];
-    if name.contains("helmet") || name.contains("chestplate") || name.contains("leggings") || name.contains("boots") {
+    if SINGLE_EXACT.contains(&short) {
         return 1;
     }
-    for key in SINGLE {
-        if short.contains(key) || short.ends_with(key) {
-            return 1;
-        }
+    const SINGLE_SUFFIXES: &[&str] = &[
+        "_sword", "_pickaxe", "_shovel", "_hoe", "_helmet", "_chestplate", "_leggings", "_boots", "_bucket", "_boat",
+        "_minecart", "_horse_armor", "_wolf_armor", "_bed", "_door", "_sign", "_banner", "_shulker_box",
+    ];
+    if SINGLE_SUFFIXES.iter().any(|suffix| short.ends_with(suffix)) {
+        return 1;
     }
-    if short.contains("egg") || short.contains("snowball") || short.contains("ender_pearl") || short.contains("ender_eye") || short.contains("experience_bottle") || short.contains("honey_bottle") {
+    // 16-stackable items: eggs, snowballs, ender pearls/eyes, bottles o'
+    // enchanting and honey bottles.
+    const SIXTEEN: &[&str] = &[
+        "egg", "blue_egg", "brown_egg", "snowball", "ender_pearl", "ender_eye", "experience_bottle", "honey_bottle",
+    ];
+    if SIXTEEN.contains(&short) {
         return 16;
     }
     64
@@ -675,9 +683,9 @@ pub fn apply_click(
                         } else {
                             0..0
                         };
-                        let moved = !target_range.is_empty()
-                            && quick_move_prefer(slots, index, &target_range, &main_then_hotbar, max);
-                        let _ = moved;
+                        if !target_range.is_empty() {
+                            quick_move_prefer(slots, index, &target_range, &main_then_hotbar, max);
+                        }
                     }
                 }
             } else if layout.container.contains(&index) {

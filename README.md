@@ -29,8 +29,8 @@ Mesuré le 23/12/2026 avec le binaire release, sur Windows x64 (machine de déve
 
 * **Protocole 26.3 natif :** ping, login hors-ligne, compression zlib, 32 registres identiques à vanilla.
 * **Entrée en jeu complète :** chunks, lumière, météo, bordure, 44 biomes et superflat.
-* **Gameplay :** pose et casse de blocs, gravité du sable, eau simplifiée, créatures passives, survie, PvP.
-* **Persistance :** Anvil, `level.dat`, données joueur et `access.json`.
+* **Gameplay :** pose et casse de blocs, gravité du sable, eau et lave simplifiées, lumière dynamique (ciel et blocs), coffres, fourneaux et artisanat 2×2/3×3 avec recettes officielles 26.3, créatures passives et hostiles (zombie, squelette, creeper, araignée), survie, PvP, redstone simplifiée (fils, levier, torche, bloc, lampe).
+* **Persistance :** Anvil (blocs, entités de bloc, créatures et objets au sol), `level.dat`, données joueur et `access.json`.
 * **27 commandes** en jeu, console, plusieurs joueurs, complétion tabulaire.
 
 ## 🚀 Quick Start

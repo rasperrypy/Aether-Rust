@@ -74,6 +74,26 @@ Key 26.3 layouts confirmed from these captures and the official reports:
 - Entity metadata for health uses index 9, type float; player entity type id is 159; water and
   other entity ids come from `registries.json`.
 
+## Recipes, tags, menus and block entity ids
+
+- **Crafting and smelting recipes** (`data/minecraft-26.3/generated/recipes.tsv`) and **item tags**
+  (`data/minecraft-26.3/generated/item_tags.tsv`): extracted from the official 26.3 server jar
+  data pack by `tools/recipe-generator/extract.py`, a research-only Python helper (not used by
+  the build, the tests or the server). The TSV files hold 827 shaped recipes (pattern, keys,
+  result), 375 shapeless recipes and 73 furnace smelting recipes with their cook times; item tags
+  cover 202 tags (planks, logs, coals, stone crafting materials, ...). They are embedded at build
+  time with `include_str!` and parsed lazily by `crates/server/src/recipes.rs`.
+- **Menu and block entity type ids** used by container packets come from
+  `data/minecraft-26.3/reports/registries.json`: `minecraft:generic_9x3` = 2 (chest),
+  `minecraft:crafting` = 12 (crafting table), `minecraft:furnace` = 14; block entity type ids
+  `minecraft:furnace` = 0 and `minecraft:chest` = 1. Furnace block state ids (lit/unlit) come
+  from `blocks.json`. Container click modes, slot layouts and furnace property ids were
+  implemented from the vanilla container protocol as researched during this project; they were
+  not checked against a live vanilla container capture.
+- **Furnace fuel values** are a small hand-written table in `crates/server/src/recipes.rs`
+  (coal, charcoal, coal block, lava bucket, blaze rod, dried kelp block, sticks, bamboo, wooden
+  items and blocks, planks, logs, saplings); it is not extracted from the jar.
+
 ## Documentation and community cross-checks
 
 Used to confirm field layouts, especially where the 26.3 captures alone were ambiguous:
@@ -85,6 +105,8 @@ Used to confirm field layouts, especially where the 26.3 captures alone were amb
   - Server list ping: https://minecraft.wiki/w/Java_Edition_protocol/Server_List_Ping
   - Encryption: https://minecraft.wiki/w/Java_Edition_protocol/Encryption
   - Slot data structure: https://minecraft.wiki/w/Java_Edition_protocol/Slot_data
+  - Chunk batch flow control (`chunk_batch_start`, `chunk_batch_finished`,
+    `chunk_batch_received`): https://minecraft.wiki/w/Java_Edition_protocol/Packets
 - PrismarineJS/minecraft-data PR #1301 ("pc 26.3: protocol and data fixes for 26.3"), which
   documents that 26.3 light masks are `readByteArray` (VarInt count of bytes) rather than long
   arrays: https://github.com/PrismarineJS/minecraft-data/pull/1301

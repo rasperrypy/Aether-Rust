@@ -41,22 +41,41 @@ simplifications listed in `KNOWN_LIMITATIONS.md`; **Planned** = not implemented.
 - New commands: `/gamerule`, `/summon`, `/weather <state> [seconds]`, `/tp <player> <x> <y> <z>`
   with relative coordinates; selectors for `/kill` and `/clear`; contextual tab completion.
 
-## Phase 5 — Next priorities (Planned)
+## Phase 5 — Next priorities (Partial)
 
 1. **Verify with the official vanilla 26.3 client** and fix visual or protocol differences
-   (spawn packets, chunk light, metadata, inventories, movement).
-2. **Chunk light updates**: block light for torches/glowing blocks, sky light propagation on block
-   changes, section light resend.
-3. **Containers and block entities**: chests, furnaces, crafting table, inventory click protocol,
-   item components, crafting/smelting recipes.
-4. **Hostile mobs and real AI**: spawn rules by light/dimension, targeting, attacks, projectiles,
-   knockback, despawn rules, saving mobs and item entities to chunk NBT.
+   (spawn packets, chunk light, metadata, inventories, movement). — **Planned** (not done).
+2. **Chunk light updates** — **Done (simplified)**: sky and block light are computed per chunk
+   (breadth-first propagation, opacity and emission tables), emissive blocks (torches, lava,
+   glowstone, lanterns, redstone lamps/torches, ...) light their surroundings, block changes
+   recompute the 3×3 chunks around them and send `LightUpdate` packets. No incremental light
+   engine, no smooth lighting.
+3. **Containers and block entities** — **Done (simplified)**: chest (27 slots), furnace (smelt,
+   fuel, lit state and progress properties), crafting table 3×3 and inventory 2×2 grids, the
+   vanilla container click protocol (left/right/shift/number/drop modes with full window
+   resync), shaped/shapeless crafting and furnace smelting from official 26.3 recipe data, block
+   entity persistence in chunk NBT and chunk packets. No item components, single chests only, no
+   drag modes, no special recipes or other stations (blasting, smoking, stonecutter, smithing).
+4. **Hostile mobs and real AI** — **Done (simplified)**: zombie, skeleton, creeper and spider
+   spawn on solid ground in the dark 24..48 blocks from players (light and difficulty gated),
+   chase and attack with melee, skeletons shoot arrow entities, creepers light a fuse and explode
+   (blocks and player damage), zombies and skeletons burn in daylight, peaceful removes hostiles,
+   and mobs plus item entities are saved to and reloaded from chunk NBT. No pathfinding,
+   knockback, equipment, variants or explosion packet.
 5. **Redstone and mechanical blocks**, scheduled block/fluid ticks, lava flow, water source
-   regeneration and drying.
+   regeneration and drying — **Partial**: scheduled block checks (gravity, water, lava, plants),
+   water spread with drying and infinite source creation, lava spread with obsidian/cobblestone/
+   stone hardening, and redstone-lite (wire power 15→0, lever, redstone torch, redstone block,
+   redstone lamp). No repeaters, comparators, pistons, doors, buttons, pressure plates, TNT,
+   hoppers, dispensers or note blocks.
 6. **More worldgen and dimensions**: structures, ravines and full aquifers, full vanilla
-   noise-router parity so seeds match vanilla, nether and end with dimension switching.
-7. **Operations and scale**: live config reload, RCON or HTTP metrics, chunk encoding cache,
-   chunk batch flow control, permission groups, load testing, CI, Linux/macOS validation.
+   noise-router parity so seeds match vanilla, nether and end with dimension switching. —
+   **Planned**.
+7. **Operations and scale** — **Partial**: encoded chunk packet cache (validated per chunk block/
+   light version and block entity version) and chunk batch flow control (`ChunkBatchReceived`
+   chunks per tick, at most four unacknowledged batches, timeout for clients that never answer).
+   Live config reload, RCON or HTTP metrics, permission groups, load testing, CI and Linux/macOS
+   validation remain **Planned**.
 
 ## Out of scope for now
 
