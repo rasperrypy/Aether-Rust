@@ -8,8 +8,10 @@ pub mod commands;
 pub mod connection;
 pub mod containers;
 pub mod core;
+pub mod http;
 pub mod mobs;
 pub mod recipes;
+pub mod rcon;
 
 use std::collections::HashSet;
 use std::error::Error;
@@ -95,15 +97,23 @@ impl Access {
 
 /// State shared between the core and the connection tasks.
 pub struct Shared {
-    pub config: Config,
+    /// Live configuration, shared with connection tasks so a reload changes
+    /// the MOTD, player limit and login settings of new connections.
+    pub config: Mutex<Config>,
     pub online: AtomicUsize,
     pub events: mpsc::UnboundedSender<CoreEvent>,
     pub access: Mutex<Access>,
     pub shutdown: watch::Sender<bool>,
     pub server_key: ServerKey,
+    /// Latest metrics snapshot, published by the core for the HTTP endpoint.
+    pub metrics: Mutex<Option<aether_metrics::MetricsSnapshot>>,
 }
 
 impl Shared {
+    pub fn config(&self) -> MutexGuard<'_, Config> {
+        self.config.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub fn access(&self) -> MutexGuard<'_, Access> {
         self.access.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -139,6 +149,8 @@ pub enum CoreEvent {
     ReaderClosed { conn: u64 },
     WriterFailed { conn: u64 },
     Console(String),
+    /// RCON command; the core sends the console response back on `reply`.
+    Rcon { command: String, reply: oneshot::Sender<String> },
 }
 
 /// Runs the server until it is stopped (`/stop`, console `stop` or Ctrl+C).
@@ -202,12 +214,13 @@ pub async fn run(config_path: PathBuf) -> Result<(), Box<dyn Error + Send + Sync
     let mut access = Access::from_config(&config);
     access.apply_file(&world_dir);
     let shared = Arc::new(Shared {
-        config: config.clone(),
+        config: Mutex::new(config.clone()),
         online: AtomicUsize::new(0),
         events: events_tx.clone(),
         access: Mutex::new(access),
         shutdown: shutdown_tx.clone(),
         server_key,
+        metrics: Mutex::new(None),
     });
 
     let core = core::Core::new(
@@ -219,10 +232,38 @@ pub async fn run(config_path: PathBuf) -> Result<(), Box<dyn Error + Send + Sync
         legacy_dir.clone(),
         level_path.clone(),
         spawn,
+        config_path.clone(),
     );
     let core_task = tokio::spawn(core.run(events_rx, shutdown_rx.clone()));
 
-    // Console input: "stop", "save", "list", "metrics".
+    // Optional Source RCON server.
+    if config.rcon_enabled {
+        if config.rcon_password.is_empty() {
+            warn!("rcon_enabled is true but rcon_password is empty; RCON is disabled");
+        } else {
+            let shared = shared.clone();
+            let bind = config.rcon_bind.clone();
+            let shutdown = shutdown_rx.clone();
+            tokio::spawn(async move {
+                if let Err(e) = rcon::run(shared, bind, shutdown).await {
+                    error!("RCON server failed: {}", e);
+                }
+            });
+        }
+    }
+    // Optional HTTP metrics endpoint.
+    if !config.http_metrics_bind.is_empty() {
+        let shared = shared.clone();
+        let bind = config.http_metrics_bind.clone();
+        let shutdown = shutdown_rx.clone();
+        tokio::spawn(async move {
+            if let Err(e) = http::run(shared, bind, shutdown).await {
+                error!("HTTP metrics server failed: {}", e);
+            }
+        });
+    }
+
+    // Console input: "stop", "save", "list", "metrics", "say", "reload".
     {
         let events = events_tx.clone();
         tokio::spawn(async move {

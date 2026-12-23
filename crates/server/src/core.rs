@@ -309,14 +309,25 @@ impl Core {
             CoreEvent::Packet { conn, data } => self.handle_packet(conn, data),
             CoreEvent::ReaderClosed { conn } => self.remove_player(conn, "disconnected", true),
             CoreEvent::WriterFailed { conn } => self.remove_player(conn, "connection error", true),
-            CoreEvent::Console(line) => self.handle_console(&line),
+            CoreEvent::Console(line) => {
+                let response = self.handle_command_line(&line);
+                if !response.is_empty() {
+                    info!("console: {}", response);
+                }
+            }
+            CoreEvent::Rcon { command, reply } => {
+                let response = self.handle_command_line(&command);
+                info!("rcon: {} -> {}", command.trim(), response);
+                let _ = reply.send(response);
+            }
         }
     }
 
-    fn handle_console(&mut self, line: &str) {
+    /// Runs a console/RCON command line and returns the response text.
+    fn handle_command_line(&mut self, line: &str) -> String {
         let line = line.trim();
         if line.is_empty() {
-            return;
+            return String::new();
         }
         let mut parts = line.split_whitespace();
         let cmd = parts.next().unwrap_or("").to_ascii_lowercase();
@@ -324,31 +335,109 @@ impl Core {
             "stop" | "end" => {
                 info!("stop requested from console");
                 self.request_shutdown();
+                "Stopping the server".to_string()
             }
             "save" => {
                 let saved = self.save_world();
-                info!("console save: {} dirty chunks saved", saved);
+                format!("Saved {} dirty chunks", saved)
             }
             "list" => {
-                let names: Vec<String> = self.players.values().map(|p| p.name.clone()).collect();
-                info!("online players ({}): {}", names.len(), names.join(", "));
+                let mut names: Vec<String> = self.players.values().map(|p| p.name.clone()).collect();
+                names.sort();
+                format!(
+                    "There are {} of a maximum of {} players online: {}",
+                    names.len(),
+                    self.config.max_players,
+                    names.join(", ")
+                )
             }
             "metrics" => {
                 let s = self.metrics.snapshot();
-                info!("metrics: {:?}", s);
+                format!(
+                    "tps={:.2} mspt_avg={:.2} mspt_p95={:.2} mspt_max={:.2} worst_tick_ms={:.2} online={} total_ticks={} packets_in={} packets_out={} chunks_sent={} block_changes={} saves={}",
+                    s.tps, s.mspt_avg, s.mspt_p95, s.mspt_max, s.worst_tick_ms, s.online, s.total_ticks,
+                    s.packets_in, s.packets_out, s.chunks_sent, s.block_changes, s.saves
+                )
             }
             "say" => {
                 let rest = line[cmd.len()..].trim();
-                if !rest.is_empty() {
+                if rest.is_empty() {
+                    "Usage: say <message>".to_string()
+                } else {
                     let pkt = Clientbound::SystemChat {
                         content: Tag::String(format!("[Server] {}", rest)),
                         overlay: false,
                     };
                     self.broadcast_packet(&pkt);
+                    format!("Broadcast: {}", rest)
                 }
             }
-            other => info!("console: unknown command '{}'", other),
+            "reload" => self.reload_config(),
+            other => format!(
+                "Unknown console command '{}'. Available: stop, save, list, metrics, say, reload",
+                other
+            ),
         }
+    }
+
+    /// Reloads the configuration file while running. Gameplay settings take
+    /// effect immediately; settings that need a restart keep their old value.
+    fn reload_config(&mut self) -> String {
+        let mut new_config = match Config::load_or_create(&self.config_path) {
+            Ok((config, _)) => config,
+            Err(e) => return format!("Failed to load configuration: {}", e),
+        };
+        new_config.sanitize();
+        let old = &self.config;
+        let mut ignored: Vec<&str> = Vec::new();
+        macro_rules! keep {
+            ($field:ident, $label:expr) => {
+                if new_config.$field != old.$field {
+                    warned.push($label);
+                }
+                new_config.$field = old.$field.clone();
+            };
+        }
+        let mut warned: Vec<&str> = Vec::new();
+        keep!(bind, "bind");
+        keep!(view_distance, "view_distance");
+        keep!(simulation_distance, "simulation_distance");
+        keep!(online_mode, "online_mode");
+        keep!(compression_threshold, "compression_threshold");
+        keep!(world_dir, "world_dir");
+        keep!(level_name, "level_name");
+        keep!(seed, "seed");
+        keep!(level_type, "level_type");
+        keep!(rcon_enabled, "rcon_enabled");
+        keep!(rcon_bind, "rcon_bind");
+        keep!(rcon_password, "rcon_password");
+        keep!(http_metrics_bind, "http_metrics_bind");
+        keep!(ops, "ops (use /op and /deop)");
+        keep!(whitelist, "whitelist (managed in access.json)");
+        keep!(whitelist_enabled, "whitelist_enabled (use /whitelist)");
+        if !warned.is_empty() {
+            warn!("reload: restart-required settings kept unchanged: {}", warned.join(", "));
+        }
+        ignored.push("restart");
+        let _ = ignored;
+        let new_difficulty = new_config.difficulty_id();
+        let new_gamemode = new_config.gamemode;
+        self.config = new_config;
+        if new_difficulty != self.difficulty {
+            self.difficulty = new_difficulty;
+            self.broadcast_packet(&Clientbound::ChangeDifficulty { difficulty: new_difficulty, locked: false });
+        }
+        *self.shared.config() = self.config.clone();
+        format!(
+            "Configuration reloaded (motd={:?}, max_players={}, difficulty={}, gamemode={}, autosave_seconds={}, keepalive_timeout_seconds={}, spawn_passive_mobs={})",
+            self.config.motd,
+            self.config.max_players,
+            self.config.difficulty,
+            new_gamemode,
+            self.config.autosave_seconds,
+            self.config.keepalive_timeout_seconds,
+            self.config.spawn_passive_mobs
+        )
     }
 
     fn request_shutdown(&mut self) {
@@ -5239,6 +5328,10 @@ impl Core {
             self.last_autosave = Instant::now();
             let saved = self.save_world();
             info!("autosave: {} dirty chunks saved", saved);
+        }
+        if self.tick_count % 20 == 0 {
+            let s = self.metrics.snapshot();
+            *self.shared.metrics.lock().unwrap_or_else(|e| e.into_inner()) = Some(s);
         }
         if self.last_metrics_log.elapsed() >= Duration::from_secs(60) {
             self.last_metrics_log = Instant::now();
