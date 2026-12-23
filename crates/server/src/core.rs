@@ -1311,14 +1311,41 @@ impl Core {
             }
         }
         needed.sort_unstable();
+        let mut to_generate: Vec<(i32, i32)> = Vec::new();
         for &(x, z) in &needed {
             if !self.world.load_chunk(&self.region_dir, &self.legacy_dir, x, z)
                 && !self.world.is_chunk_loaded(x, z)
             {
-                // Keep freshly generated view chunks in memory (clean) so block
-                // and mob queries do not regenerate the whole chunk.
-                let chunk = self.world.generated_chunk(x, z);
-                self.world.chunks.insert((x, z), chunk);
+                to_generate.push((x, z));
+            }
+        }
+        if !to_generate.is_empty() {
+            // Vanilla terrain generation is CPU-heavy: generate the missing view
+            // chunks in parallel (the generator is deterministic and read-only).
+            let world = &self.world;
+            let generated: Vec<((i32, i32), _)> = if to_generate.len() > 1 {
+                std::thread::scope(|scope| {
+                    let handles: Vec<_> = to_generate
+                        .iter()
+                        .map(|&(x, z)| scope.spawn(move || ((x, z), world.generated_chunk(x, z))))
+                        .collect();
+                    handles
+                        .into_iter()
+                        .map(|h| h.join().expect("view chunk generator thread"))
+                        .collect()
+                })
+            } else {
+                to_generate
+                    .iter()
+                    .map(|&(x, z)| ((x, z), world.generated_chunk(x, z)))
+                    .collect()
+            };
+            // Keep freshly generated view chunks in memory (clean) so block and
+            // mob queries do not regenerate the whole chunk.
+            for (key, chunk) in generated {
+                if !self.world.chunks.contains_key(&key) {
+                    self.world.chunks.insert(key, chunk);
+                }
             }
         }
         // Light all newly loaded or generated chunks (and spread light across
