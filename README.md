@@ -11,6 +11,17 @@
 
 > Projet indépendant, non affilié à Mojang Studios ni à Microsoft.
 
+## 📊 Rust vs Java
+
+![Rust vs Java](https://quickchart.io/chart?w=640&h=360&c=%7B%22type%22%3A%20%22bar%22%2C%20%22data%22%3A%20%7B%22labels%22%3A%20%5B%22Aether%20Server%20%28Rust%29%22%2C%20%22Java%20/%20JVM%22%5D%2C%20%22datasets%22%3A%20%5B%7B%22label%22%3A%20%22Lignes%20de%20code%22%2C%20%22data%22%3A%20%5B19199%2C%200%5D%2C%20%22backgroundColor%22%3A%20%22%23dea584%22%7D%5D%7D%7D)
+
+| | Rust | Java |
+| :--- | ---: | ---: |
+| Lignes de code | **19 199** | 0 |
+| Fichiers sources | **38** | 0 |
+| Crates / paquets | **14** | 0 |
+| Java à l'exécution | **non** | oui |
+
 ## ✨ Features
 
 * **Protocole 26.3 natif :** ping, login hors-ligne, compression zlib, 32 registres identiques à vanilla.
