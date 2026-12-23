@@ -109,6 +109,7 @@ impl BlockEntity {
         c.insert("Items", Tag::List(items));
         if self.kind == BlockEntityKind::Furnace {
             c.insert("BurnTime", Tag::Short(self.burn_time.clamp(0, i16::MAX as i32) as i16));
+            c.insert("BurnTimeTotal", Tag::Short(self.burn_total.clamp(0, i16::MAX as i32) as i16));
             c.insert("CookTime", Tag::Short(self.cook_time.clamp(0, i16::MAX as i32) as i16));
             c.insert("CookTimeTotal", Tag::Short(self.cook_total.clamp(0, i16::MAX as i32) as i16));
         }
@@ -144,7 +145,11 @@ impl BlockEntity {
         }
         if kind == BlockEntityKind::Furnace {
             be.burn_time = c.get_i32("BurnTime").unwrap_or(0).max(0);
-            be.burn_total = c.get_i32("BurnTime").or_else(|| c.get_i32("BurnTimeTotal")).unwrap_or(0).max(0);
+            be.burn_total = c
+                .get_i32("BurnTimeTotal")
+                .or_else(|| c.get_i32("BurnTime"))
+                .unwrap_or(0)
+                .max(be.burn_time);
             be.cook_time = c.get_i32("CookTime").unwrap_or(0).max(0);
             be.cook_total = c.get_i32("CookTimeTotal").unwrap_or(0).max(0);
         }

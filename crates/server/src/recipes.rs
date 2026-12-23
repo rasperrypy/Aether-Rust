@@ -310,8 +310,8 @@ mod tests {
         let s = item("minecraft:stick");
         let grid = [i, i, i, empty, s, empty, empty, s, empty];
         assert_eq!(match_crafting(&grid, 3).item_id, data::item_id("minecraft:iron_pickaxe").unwrap());
-        // Invalid grid yields nothing (a single stone has no recipe).
-        let grid = [item("minecraft:stone"), empty, empty, empty];
+        // Invalid grid yields nothing (a lone diamond has no recipe).
+        let grid = [item("minecraft:diamond"), empty, empty, empty];
         assert!(match_crafting(&grid, 2).is_empty());
     }
 
