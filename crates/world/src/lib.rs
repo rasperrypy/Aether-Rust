@@ -22,6 +22,7 @@ use aether_protocol::{ids, Writer};
 use aether_storage::{self as storage, StorageError};
 
 pub mod lighting;
+pub mod vanilla;
 pub mod worldgen;
 pub use lighting::ChunkLight;
 pub use worldgen::{biome_name_at, column_info, terrain_height, terrain_landing_y, Biome, ALL_BIOMES, SEA_LEVEL};

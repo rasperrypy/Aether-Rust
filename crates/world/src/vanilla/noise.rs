@@ -686,6 +686,31 @@ impl NormalNoise {
     }
 }
 
+/// Parse `NormalNoise.Parameters` from a vanilla noise JSON value.
+pub fn parse_normal_noise_parameters(value: &serde_json::Value) -> NormalNoiseParameters {
+    let normalize = match value.get("normalize") {
+        None => Normalization::Enabled,
+        Some(v) if v.as_bool() == Some(false) => Normalization::Disabled,
+        Some(v) if v.as_bool() == Some(true) => Normalization::Enabled,
+        Some(v) if v.as_str() == Some("legacy") => Normalization::Legacy,
+        Some(_) => panic!("invalid normalize value"),
+    };
+    NormalNoiseParameters {
+        base_amplitude: value.get("base_amplitude").and_then(|v| v.as_f64()).unwrap_or(1.0),
+        base_octave: value
+            .get("base_octave")
+            .and_then(|v| v.as_i64())
+            .expect("base_octave") as i32,
+        octave_count: value.get("octave_count").and_then(|v| v.as_i64()).unwrap_or(1) as i32,
+        normalize,
+        amplitude_modifiers: value
+            .get("amplitude_modifiers")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().map(|v| v.as_f64().expect("modifier")).collect())
+            .unwrap_or_default(),
+    }
+}
+
 /// `BlendedNoise` ("old_blended_noise" density function).
 #[derive(Clone, Debug)]
 pub struct BlendedNoise {
@@ -853,5 +878,48 @@ impl NoiseSamplerSet {
 
     pub fn get_blended(&self, name: &str) -> &BlendedNoise {
         self.blended.get(name).unwrap_or_else(|| panic!("unknown blended noise {name}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vanilla::data;
+    use crate::vanilla::rng::worldgen_root;
+
+    fn normal_noise(name: &str) -> NoiseStack {
+        let mut root = worldgen_root(12345);
+        let mut random = root.from_hash_of(&format!("minecraft:{name}"));
+        let value = data::parse(data::noise_json(name).expect("embedded noise"));
+        NormalNoise::new(parse_normal_noise_parameters(&value)).create(&mut random)
+    }
+
+    #[test]
+    fn normal_noise_matches_vanilla_26_3() {
+        let noise = normal_noise("temperature");
+        let samples = [
+            (noise.get(12.25, 34.5, -7.75), -0.0320772380f32),
+            (noise.get(0.0, 0.0, 0.0), -0.0247344710f32),
+            (noise.get(-1000.125, 64.0, 2500.5), 0.0346867591f32),
+        ];
+        for (got, want) in samples {
+            assert!((got - want).abs() < 1e-7, "got {got} want {want}");
+        }
+        let cave = normal_noise("cave_cheese");
+        assert!((cave.get(12.25, 34.5, -7.75) - 0.723529458).abs() < 1e-7);
+    }
+
+    #[test]
+    fn blended_noise_is_deterministic() {
+        let mut root = worldgen_root(12345);
+        let mut random = root.from_hash_of("minecraft:terrain");
+        let a = BlendedNoise::new(0.25, 0.125, 80.0, 160.0, 8.0, &mut random);
+        let mut root = worldgen_root(12345);
+        let mut random = root.from_hash_of("minecraft:terrain");
+        let b = BlendedNoise::new(0.25, 0.125, 80.0, 160.0, 8.0, &mut random);
+        let va = a.get(1.5, 70.25, -3.75);
+        let vb = b.get(1.5, 70.25, -3.75);
+        assert_eq!(va, vb);
+        assert!(va.is_finite());
     }
 }

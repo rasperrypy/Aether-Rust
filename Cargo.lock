@@ -172,6 +172,7 @@ dependencies = [
  "aether-nbt",
  "aether-protocol",
  "aether-storage",
+ "serde_json",
  "thiserror",
 ]
 
