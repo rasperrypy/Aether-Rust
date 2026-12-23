@@ -1,4 +1,4 @@
-bind = "127.0.0.1:56214"
+bind = "127.0.0.1:56288"
 motd = "perf"
 max_players = 20
 view_distance = 4
@@ -8,7 +8,7 @@ compression_threshold = 256
 world_dir = "C:/Users/rasperrypy/.config/freebuff-desktop/local-projects/a71d18c3-ed39-4708-bf8a-44c3e0388d7e/world"
 level_name = "perf"
 seed = 0
-level_type = "default"
+level_type = "flat"
 difficulty = "easy"
 gamemode = "survival"
 ops = []
