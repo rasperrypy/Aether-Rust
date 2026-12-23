@@ -1254,13 +1254,16 @@ async fn terrain_survival_items_death_commands_and_unload() {
     assert!(bob.took(ids::play_clientbound::SET_HEALTH).is_some(), "bob received health 0 before the kill message");
 
     // Walk far away from the vanilla spawn: chunks outside the new view are unloaded.
+    // Moves stay under the 10-block vanilla limit per packet, so walk in 6-block steps.
     let mut forgot = 0;
-    for step in 1..=4 {
+    let mut walk_x = spawn_x;
+    for _ in 0..10 {
         if forgot > 0 {
             break;
         }
-        alice.move_to((spawn_bx + step * 16) as f64, (h + 1) as f64, spawn_bz as f64 + 0.5).await;
-        let deadline = Instant::now() + Duration::from_secs(3);
+        walk_x += 6.0;
+        alice.move_to(walk_x, spawn_y, spawn_z).await;
+        let deadline = Instant::now() + Duration::from_millis(700);
         while Instant::now() < deadline && forgot == 0 {
             match alice.next_raw(100).await {
                 Some((id, body)) => {
@@ -1272,6 +1275,19 @@ async fn terrain_survival_items_death_commands_and_unload() {
                 }
                 None => {}
             }
+        }
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline && forgot == 0 {
+        match alice.next_raw(100).await {
+            Some((id, body)) => {
+                if id == ids::play_clientbound::FORGET_LEVEL_CHUNK {
+                    forgot += 1;
+                } else {
+                    alice.skipped.push((id, body));
+                }
+            }
+            None => {}
         }
     }
     assert!(forgot > 0, "moving away must unload old chunks");
