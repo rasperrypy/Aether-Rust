@@ -1787,7 +1787,8 @@ async fn containers_crafting_chest_furnace_and_persistence() {
     let _title = r.read_nbt().unwrap();
     let c = alice.wait_content(1, 5000).await;
     assert_eq!(c.slots.len(), 63, "chest menu slots");
-    assert!(c.slots.iter().all(|s| *s == (0, 0)));
+    assert!(c.slots[..27].iter().all(|s| *s == (0, 0)), "chest starts empty");
+    assert_eq!(c.slots[54], (planks, 8), "hotbar shown in chest menu");
     // Move the 8 planks from hotbar slot 0 (window slot 54) to chest slot 0.
     alice.container_click(1, c.state, 54, 0, 0).await;
     let c = alice.wait_content(1, 5000).await;

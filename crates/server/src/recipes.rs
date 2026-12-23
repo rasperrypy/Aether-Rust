@@ -102,7 +102,6 @@ struct Tables {
     shaped: Vec<ShapedRecipe>,
     shapeless: Vec<ShapelessRecipe>,
     smelting: HashMap<i32, SmeltRecipe>,
-    tags: HashMap<String, Vec<i32>>,
 }
 
 fn parse_ingredient(text: &str, tags: &HashMap<String, Vec<i32>>) -> Ingredient {
@@ -184,7 +183,7 @@ fn tables() -> &'static Tables {
                 _ => {}
             }
         }
-        Tables { shaped, shapeless, smelting, tags }
+        Tables { shaped, shapeless, smelting }
     })
 }
 
@@ -284,7 +283,8 @@ mod tests {
         assert!(t.shaped.len() > 800, "shaped recipes: {}", t.shaped.len());
         assert!(t.shapeless.len() > 350, "shapeless recipes: {}", t.shapeless.len());
         assert!(t.smelting.len() > 50, "smelting inputs: {}", t.smelting.len());
-        assert!(t.tags.get("minecraft:planks").map(|v| v.len() > 10).unwrap_or(false));
+        let ingredient = parse_ingredient("#minecraft:planks", &tables().ingredient_tags());
+        assert!(ingredient.items.len() > 10, "planks tag resolved");
     }
 
     #[test]
