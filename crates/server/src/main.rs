@@ -18,7 +18,7 @@ async fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--help" | "-h" => {
-                println!("Aether Server - native Rust Minecraft Java Edition 26.3 server");
+                println!("Aether Server - Minecraft Java Edition 26.3 server (Rust vs Java)");
                 println!("Usage: aether-server [--config <path>]");
                 println!("  --config, -c <path>  configuration file (default: aether.toml, created if missing)");
                 return;
