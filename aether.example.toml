@@ -49,3 +49,18 @@ keepalive_timeout_seconds = 30
 # Spawn passive animals (cow, pig, sheep, chicken, rabbit) near players.
 # The in-game gamerule doMobSpawning can also switch this off at runtime.
 spawn_passive_mobs = true
+
+# Optional Source RCON server for console commands over TCP. Changing these
+# needs a restart. RCON stays off while rcon_password is empty.
+rcon_enabled = false
+rcon_bind = "127.0.0.1:25575"
+rcon_password = ""
+
+# Optional HTTP endpoint serving Prometheus-style metrics at GET /metrics.
+# Leave empty to disable. Changing this needs a restart.
+http_metrics_bind = ""
+
+# Settings such as motd, max_players, difficulty, gamemode, autosave_seconds,
+# keepalive_timeout_seconds and spawn_passive_mobs can be changed while the
+# server runs with the console/RCON command "reload". Other settings need a
+# restart and are kept unchanged by "reload".
