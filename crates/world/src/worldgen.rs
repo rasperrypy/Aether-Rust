@@ -858,7 +858,17 @@ pub fn generate_chunk(cx: i32, cz: i32, ids: &KnownIds, seed: i64) -> Chunk {
     gen.carve_caves();
     gen.place_ores();
     gen.place_features();
-    Chunk { x: cx, z: cz, blocks: gen.blocks, biomes: gen.biomes, dirty: false, original: None }
+    Chunk {
+        x: cx,
+        z: cz,
+        blocks: gen.blocks,
+        biomes: gen.biomes,
+        light: None,
+        entities: Vec::new(),
+        had_entities: false,
+        dirty: false,
+        original: None,
+    }
 }
 
 impl Gen {

@@ -460,7 +460,9 @@ mod tests {
         }
         let l2 = compute_chunk_light(&boxed, [None; 4]);
         assert_eq!(nibble(&l2.sky, 102 * 256 + 6 * 16 + 6), 0, "inside of a stone box is dark");
-        assert_eq!(nibble(&l2.sky, 90 * 256 + 6 * 16 + 6), 15, "open sky is lit");
+        assert_eq!(nibble(&l2.sky, 110 * 256 + 6 * 16 + 6), 15, "open sky is lit");
+        let under = nibble(&l2.sky, 90 * 256 + 6 * 16 + 6);
+        assert!(under > 0 && under < 15, "under an overhang the sky light is weaker: {}", under);
     }
 
     #[test]

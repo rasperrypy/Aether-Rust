@@ -21,7 +21,7 @@ use aether_protocol::packets::{GameProfileProperty, ItemStack};
 use aether_storage as storage;
 use aether_tick::TickTimer;
 use aether_util::Uuid;
-use aether_world::{World, MAX_Y, MIN_Y};
+use aether_world::{lighting, World, MAX_Y, MIN_Y};
 use tokio::sync::{mpsc, watch};
 use tracing::{debug, info, warn};
 
@@ -75,7 +75,7 @@ struct ItemEntity {
     pickup_delay: i32,
 }
 
-/// A passive animal with simple wandering AI and health.
+/// A passive or hostile mob with simple wandering/chasing AI and health.
 struct Mob {
     entity_id: i32,
     kind: &'static MobKind,
@@ -88,6 +88,24 @@ struct Mob {
     health: f32,
     walking: bool,
     ai_timer: i32,
+    attack_cooldown: i32,
+    /// Creeper fuse in ticks (-1 when not fusing).
+    fuse: i32,
+    /// Ticks until the next daylight burn damage.
+    burn_timer: i32,
+}
+
+/// An arrow shot by a skeleton.
+struct Arrow {
+    entity_id: i32,
+    x: f64,
+    y: f64,
+    z: f64,
+    vx: f64,
+    vy: f64,
+    vz: f64,
+    damage: f32,
+    age: i32,
 }
 
 /// The game core.
@@ -116,6 +134,9 @@ pub struct Core {
     spawn: (i32, i32, i32),
     entities: HashMap<i32, ItemEntity>,
     mobs: HashMap<i32, Mob>,
+    arrows: HashMap<i32, Arrow>,
+    /// Chunks whose saved entities were already handed to the simulation.
+    entity_chunks_loaded: HashSet<(i32, i32)>,
     /// Boolean game rules, persisted in level.dat.
     game_rules: HashMap<String, bool>,
     /// 0 = clear, 1 = rain, 2 = thunder.
@@ -123,10 +144,13 @@ pub struct Core {
     /// Ticks until the current rain/thunder ends (0 = no timer).
     weather_timer: u64,
     mob_spawn_timer: u64,
+    hostile_spawn_timer: u64,
     /// Delayed block checks for gravity, water flow and plant support,
     /// ordered by due tick.
     delayed_blocks: BinaryHeap<Reverse<(u64, i32, i32, i32)>>,
     delayed_set: HashSet<(i32, i32, i32)>,
+    /// Chunks whose light must be recomputed after block changes.
+    pending_light: HashSet<(i32, i32)>,
 }
 
 impl Core {
@@ -187,12 +211,16 @@ impl Core {
             spawn,
             entities: HashMap::new(),
             mobs: HashMap::new(),
+            arrows: HashMap::new(),
+            entity_chunks_loaded: HashSet::new(),
             game_rules,
             weather,
             weather_timer,
             mob_spawn_timer: 0,
+            hostile_spawn_timer: 0,
             delayed_blocks: BinaryHeap::new(),
             delayed_set: HashSet::new(),
+            pending_light: HashSet::new(),
         }
     }
 
@@ -219,6 +247,7 @@ impl Core {
                     self.metrics.record_tick(started.elapsed().as_secs_f64() * 1000.0);
                 }
             }
+            self.flush_light_updates();
             self.process_kicks();
             if self.shutdown_now {
                 break;
@@ -439,6 +468,44 @@ impl Core {
         };
         for packet in packets {
             self.broadcast_packet(&packet);
+        }
+    }
+
+    /// Marks the chunk of a changed block for a light update.
+    fn mark_light_dirty(&mut self, x: i32, z: i32) {
+        self.pending_light.insert((x >> 4, z >> 4));
+    }
+
+    /// Recomputes light for chunks touched by block changes and sends
+    /// `light_update` packets to the players who see those chunks.
+    fn flush_light_updates(&mut self) {
+        if self.pending_light.is_empty() {
+            return;
+        }
+        let pending: Vec<(i32, i32)> = self.pending_light.drain().collect();
+        let mut changed: HashSet<(i32, i32)> = HashSet::new();
+        for (cx, cz) in pending {
+            for key in self.world.relight_area(cx, cz) {
+                changed.insert(key);
+            }
+        }
+        let mut changed: Vec<(i32, i32)> = changed.into_iter().collect();
+        changed.sort_unstable();
+        for (cx, cz) in changed {
+            let Some(data) = self.world.chunk_light_data(cx, cz) else { continue };
+            let conns: Vec<u64> = self
+                .players
+                .iter()
+                .filter(|(_, p)| p.sent_chunks.contains(&(cx, cz)))
+                .map(|(c, _)| *c)
+                .collect();
+            if conns.is_empty() {
+                continue;
+            }
+            let packet = Clientbound::LightUpdate { x: cx, z: cz, data: bytes::Bytes::from(data) };
+            for conn in conns {
+                self.queue_packet(conn, &packet);
+            }
         }
     }
 
@@ -1042,6 +1109,9 @@ impl Core {
                 self.world.chunks.insert((x, z), chunk);
             }
         }
+        // Light all newly loaded or generated chunks (and spread light across
+        // their borders) before the chunk packets are encoded.
+        self.world.ensure_light_loaded();
         if let Some((x, z)) = center {
             self.queue_packet(conn, &Clientbound::SetCenterChunk { x, z });
         }
@@ -1081,12 +1151,17 @@ impl Core {
                 }
                 inside
             });
-            for key in needed {
+            for &key in &needed {
                 p.sent_chunks.insert(key);
             }
         }
         for (x, z) in forgotten {
             self.queue_packet(conn, &Clientbound::ForgetLevelChunk { x, z });
+        }
+        // Bring saved mobs and item entities of the new chunks back to life
+        // after their chunk packets are queued.
+        for &(x, z) in &needed {
+            self.load_chunk_entities(x, z);
         }
     }
 
@@ -1143,6 +1218,7 @@ impl Core {
         }
         self.metrics.block_changes += 1;
         self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: state as i32 });
+        self.mark_light_dirty(x, z);
         self.on_block_changed(x, y, z);
         true
     }
@@ -1170,6 +1246,7 @@ impl Core {
                         if self.world.set_block(x, y, z, self.world.ids.air) {
                             self.metrics.block_changes += 1;
                             self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: self.world.ids.air as i32 });
+                            self.mark_light_dirty(x, z);
                             self.on_block_changed(x, y, z);
                             self.spawn_item(drop, x as f64 + 0.5, y as f64 + 0.25, z as f64 + 0.5, 0.0, 0.15, 0.0);
                         }
@@ -1199,6 +1276,7 @@ impl Core {
         self.metrics.block_changes += 1;
         self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: air as i32 });
         self.broadcast_packet(&Clientbound::BlockUpdate { x, y: y - 1, z, state: state as i32 });
+        self.mark_light_dirty(x, z);
         self.on_block_changed(x, y, z);
         self.on_block_changed(x, y - 1, z);
     }
@@ -1295,6 +1373,7 @@ impl Core {
         if self.world.set_block(x, y, z, state) {
             self.metrics.block_changes += 1;
             self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: state as i32 });
+            self.mark_light_dirty(x, z);
             self.schedule_check(x, y, z, 5);
         }
     }
@@ -1362,6 +1441,7 @@ impl Core {
         }
         self.metrics.block_changes += 1;
         self.broadcast_packet(&Clientbound::BlockUpdate { x, y, z, state: air as i32 });
+        self.mark_light_dirty(x, z);
         self.on_block_changed(x, y, z);
         if gamemode == 0 {
             if let Some(drop) = block_drop(old) {
@@ -1429,6 +1509,7 @@ impl Core {
         }
         self.metrics.block_changes += 1;
         self.broadcast_packet(&Clientbound::BlockUpdate { x: tx, y: ty, z: tz, state: block_state as i32 });
+        self.mark_light_dirty(tx, tz);
         self.on_block_changed(tx, ty, tz);
         if gamemode == 0 {
             let slot = 36 + held;
@@ -1465,6 +1546,11 @@ impl Core {
         let uuid = Uuid::from_i128(rand::random());
         let entity = ItemEntity { item, x, y, z, vx, vy, vz, age: 0, pickup_delay: 5 };
         self.entities.insert(entity_id, entity);
+        self.broadcast_item_add(entity_id, uuid, item, x, y, z, [vx, vy, vz]);
+    }
+
+    /// Announces an item entity to every client.
+    fn broadcast_item_add(&mut self, entity_id: i32, uuid: Uuid, item: ItemStack, x: f64, y: f64, z: f64, velocity: [f64; 3]) {
         self.broadcast_packet(&Clientbound::BundleDelimiter);
         self.broadcast_packet(&Clientbound::AddEntity {
             entity_id,
@@ -1473,7 +1559,7 @@ impl Core {
             x,
             y,
             z,
-            velocity: [vx, vy, vz],
+            velocity,
             yaw: 0.0,
             pitch: 0.0,
             head_yaw: 0.0,
@@ -1484,6 +1570,54 @@ impl Core {
             metadata: vec![MetadataEntry { index: 8, value: MetadataValue::Slot(item) }],
         });
         self.broadcast_packet(&Clientbound::BundleDelimiter);
+    }
+
+    fn is_night(&self) -> bool {
+        (13000..=23000).contains(&self.day_time())
+    }
+
+    /// Damage dealt by a hostile mob on the current difficulty.
+    fn hostile_damage(&self, base: f32) -> f32 {
+        match self.difficulty {
+            0 => 0.0,
+            1 => (base * 0.66).max(1.0),
+            3 => base * 1.5,
+            _ => base,
+        }
+    }
+
+    /// Serializes every live mob and item entity into chunk NBT compounds.
+    fn entity_tags_by_chunk(&self) -> HashMap<(i32, i32), Vec<Tag>> {
+        let mut map: HashMap<(i32, i32), Vec<Tag>> = HashMap::new();
+        for mob in self.mobs.values() {
+            let key = ((mob.x.floor() as i32) >> 4, (mob.z.floor() as i32) >> 4);
+            let mut c = Compound::new();
+            c.insert("id", Tag::String(mob.kind.id.to_string()));
+            c.insert("Pos", Tag::List(vec![Tag::Double(mob.x), Tag::Double(mob.y), Tag::Double(mob.z)]));
+            c.insert("Motion", Tag::List(vec![Tag::Double(0.0), Tag::Double(0.0), Tag::Double(0.0)]));
+            c.insert("Rotation", Tag::List(vec![Tag::Float(mob.yaw), Tag::Float(0.0)]));
+            c.insert("Health", Tag::Float(mob.health));
+            c.insert("UUID", uuid_tag(&mob.uuid));
+            c.insert("OnGround", Tag::Byte(1));
+            map.entry(key).or_default().push(Tag::Compound(c));
+        }
+        for e in self.entities.values() {
+            let Some(name) = data::item_name(e.item.item_id) else { continue };
+            let key = ((e.x.floor() as i32) >> 4, (e.z.floor() as i32) >> 4);
+            let mut item = Compound::new();
+            item.insert("id", Tag::String(name.to_string()));
+            item.insert("count", Tag::Int(e.item.count));
+            let mut c = Compound::new();
+            c.insert("id", Tag::String("minecraft:item".into()));
+            c.insert("Pos", Tag::List(vec![Tag::Double(e.x), Tag::Double(e.y), Tag::Double(e.z)]));
+            c.insert("Motion", Tag::List(vec![Tag::Double(e.vx), Tag::Double(e.vy), Tag::Double(e.vz)]));
+            c.insert("Rotation", Tag::List(vec![Tag::Float(0.0), Tag::Float(0.0)]));
+            c.insert("Age", Tag::Short(e.age.clamp(0, i16::MAX as i32) as i16));
+            c.insert("PickupDelay", Tag::Short(e.pickup_delay.clamp(0, i16::MAX as i32) as i16));
+            c.insert("Item", Tag::Compound(item));
+            map.entry(key).or_default().push(Tag::Compound(c));
+        }
+        map
     }
 
     fn handle_attack(&mut self, conn: u64, target_eid: i32) {
@@ -1777,10 +1911,25 @@ impl Core {
         ]
     }
 
-    /// Adds a passive mob and announces it to players within 128 blocks.
+    /// Adds a mob and announces it to players within 128 blocks.
     fn spawn_mob(&mut self, kind: &'static MobKind, x: f64, y: f64, z: f64) -> i32 {
-        let entity_id = self.next_entity();
         let uuid = Uuid::from_i128(rand::random());
+        self.spawn_mob_full(kind, x, y, z, rand::random::<f32>() * 360.0, kind.health, uuid)
+    }
+
+    /// Adds a mob with explicit position, yaw, health and UUID (used by
+    /// natural spawning, `/summon` and loading saved entities).
+    fn spawn_mob_full(
+        &mut self,
+        kind: &'static MobKind,
+        x: f64,
+        y: f64,
+        z: f64,
+        yaw: f32,
+        health: f32,
+        uuid: Uuid,
+    ) -> i32 {
+        let entity_id = self.next_entity();
         let mob = Mob {
             entity_id,
             kind,
@@ -1788,11 +1937,14 @@ impl Core {
             x,
             y,
             z,
-            yaw: rand::random::<f32>() * 360.0,
+            yaw,
             target_yaw: 0.0,
-            health: kind.health,
+            health,
             walking: false,
             ai_timer: 20 + (rand::random::<u32>() % 60) as i32,
+            attack_cooldown: 0,
+            fuse: -1,
+            burn_timer: 20,
         };
         let packets = self.mob_spawn_packets(&mob);
         let (mx, mz) = (mob.x, mob.z);
@@ -1812,6 +1964,86 @@ impl Core {
             }
         }
         entity_id
+    }
+
+    /// Drops a dead mob's fixed loot at a position.
+    fn drop_mob_drops(&mut self, kind: &'static MobKind, x: f64, y: f64, z: f64) {
+        for (item_name, count) in kind.drops {
+            if let Some(item_id) = data::item_id(item_name) {
+                let vx = (rand::random::<f64>() - 0.5) * 0.3;
+                let vz = (rand::random::<f64>() - 0.5) * 0.3;
+                self.spawn_item(ItemStack::new(item_id, *count), x, y + 0.4, z, vx, 0.2, vz);
+            }
+        }
+    }
+
+    /// Turns the saved `entities` list of a loaded chunk into live mobs and
+    /// item entities. Runs once per chunk load, before its entities are
+    /// removed from memory again on chunk eviction.
+    fn load_chunk_entities(&mut self, cx: i32, cz: i32) {
+        if !self.world.is_chunk_loaded(cx, cz) || !self.entity_chunks_loaded.insert((cx, cz)) {
+            return;
+        }
+        let list = self.world.take_chunk_entities(cx, cz);
+        for c in list {
+            let Some(id) = c.get_str("id").map(|s| s.to_string()) else { continue };
+            let (mut x, mut y, mut z) = (0.0, 0.0, 0.0);
+            if let Some(pos) = c.get("Pos").and_then(|t| t.as_list()) {
+                if pos.len() == 3 {
+                    x = tag_f64(&pos[0]).unwrap_or(0.0);
+                    y = tag_f64(&pos[1]).unwrap_or(0.0);
+                    z = tag_f64(&pos[2]).unwrap_or(0.0);
+                }
+            }
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                continue;
+            }
+            let yaw = c
+                .get("Rotation")
+                .and_then(|t| t.as_list())
+                .and_then(|l| l.first().and_then(tag_f32))
+                .unwrap_or(0.0);
+            let uuid = c.get("UUID").and_then(tag_uuid).unwrap_or_else(|| Uuid::from_i128(rand::random()));
+            if id == "minecraft:item" {
+                let Some(stack) = c.get_compound("Item") else { continue };
+                let item_id = match stack.get("id") {
+                    Some(Tag::String(name)) => data::item_id(name).unwrap_or(0),
+                    Some(Tag::Int(id)) => *id,
+                    _ => 0,
+                };
+                let count = stack.get_i32("count").or_else(|| stack.get_i32("Count")).unwrap_or(1);
+                if item_id <= 0 || count <= 0 {
+                    continue;
+                }
+                let age = c.get_i32("Age").unwrap_or(0).max(0);
+                let pickup_delay = c.get_i32("PickupDelay").unwrap_or(0).max(0);
+                let motion = c.get("Motion").and_then(|t| t.as_list());
+                let (vx, vy, vz) = match motion {
+                    Some(m) if m.len() == 3 => (
+                        tag_f64(&m[0]).unwrap_or(0.0).clamp(-1.0, 1.0),
+                        tag_f64(&m[1]).unwrap_or(0.0).clamp(-1.0, 1.0),
+                        tag_f64(&m[2]).unwrap_or(0.0).clamp(-1.0, 1.0),
+                    ),
+                    _ => (0.0, 0.0, 0.0),
+                };
+                let eid = self.next_entity();
+                let item = ItemStack::new(item_id, count.min(64));
+                self.entities.insert(
+                    eid,
+                    ItemEntity { item, x, y, z, vx, vy, vz, age, pickup_delay },
+                );
+                self.broadcast_item_add(eid, uuid, item, x, y, z, [vx, vy, vz]);
+                continue;
+            }
+            let Some(kind) = mobs::find_by_id(&id) else { continue };
+            let health = c
+                .get("Health")
+                .and_then(tag_f32)
+                .filter(|h| h.is_finite() && *h > 0.0)
+                .unwrap_or(kind.health)
+                .min(kind.health);
+            self.spawn_mob_full(kind, x, y, z, yaw, health, uuid);
+        }
     }
 
     /// Tells every player to forget a removed mob entity.
@@ -1863,6 +2095,14 @@ impl Core {
     }
 
     fn tick_mobs(&mut self) {
+        if self.difficulty == 0 {
+            // Peaceful difficulty removes hostile mobs.
+            let hostiles: Vec<i32> = self.mobs.iter().filter(|(_, m)| m.kind.hostile).map(|(id, _)| *id).collect();
+            for eid in hostiles {
+                self.mobs.remove(&eid);
+                self.remove_mob_entity(eid);
+            }
+        }
         if self.config.spawn_passive_mobs && self.rule("doMobSpawning") && !self.players.is_empty() {
             self.mob_spawn_timer += 1;
             if self.mob_spawn_timer >= 60 {
@@ -1870,9 +2110,384 @@ impl Core {
                 self.try_spawn_passive_mob();
             }
         }
+        if self.rule("doMobSpawning") && self.difficulty != 0 && !self.players.is_empty() {
+            self.hostile_spawn_timer += 1;
+            if self.hostile_spawn_timer >= 20 {
+                self.hostile_spawn_timer = 0;
+                self.try_spawn_hostile_mob();
+            }
+        }
         let ids: Vec<i32> = self.mobs.keys().copied().collect();
         for eid in ids {
             self.tick_mob(eid);
+        }
+        self.tick_arrows();
+    }
+
+    fn solid_spawn_ground(state: u32) -> bool {
+        match data::block_name(state) {
+            Some(name) => {
+                !matches!(
+                    name,
+                    "minecraft:water"
+                        | "minecraft:lava"
+                        | "minecraft:ice"
+                        | "minecraft:packed_ice"
+                        | "minecraft:glass"
+                        | "minecraft:glass_pane"
+                        | "minecraft:barrier"
+                ) && !name.ends_with("_leaves")
+                    && lighting::opacity(state) >= 15
+            }
+            None => false,
+        }
+    }
+
+    fn walkable_ground(state: u32) -> bool {
+        matches!(
+            data::block_name(state),
+            Some(
+                "minecraft:grass_block"
+                    | "minecraft:dirt"
+                    | "minecraft:coarse_dirt"
+                    | "minecraft:rooted_dirt"
+                    | "minecraft:podzol"
+                    | "minecraft:sand"
+                    | "minecraft:red_sand"
+                    | "minecraft:gravel"
+                    | "minecraft:stone"
+                    | "minecraft:granite"
+                    | "minecraft:diorite"
+                    | "minecraft:andesite"
+                    | "minecraft:tuff"
+                    | "minecraft:deepslate"
+                    | "minecraft:cobblestone"
+                    | "minecraft:cobbled_deepslate"
+                    | "minecraft:calcite"
+                    | "minecraft:sandstone"
+                    | "minecraft:oak_log"
+                    | "minecraft:birch_log"
+                    | "minecraft:spruce_log"
+                    | "minecraft:oak_planks"
+                    | "minecraft:snow_block"
+                    | "minecraft:moss_block"
+                    | "minecraft:mud"
+                    | "minecraft:farmland"
+                    | "minecraft:terracotta"
+            )
+        )
+    }
+
+    /// Tries to place one hostile mob on solid ground in darkness 24..48
+    /// blocks from a random player (caves in the day, surface at night).
+    fn try_spawn_hostile_mob(&mut self) {
+        let hostiles = self.mobs.values().filter(|m| m.kind.hostile).count();
+        if hostiles >= 20 {
+            return;
+        }
+        let players: Vec<u64> = self
+            .players
+            .iter()
+            .filter(|(_, p)| !p.dead && p.gamemode != 3)
+            .map(|(c, _)| *c)
+            .collect();
+        if players.is_empty() {
+            return;
+        }
+        for _ in 0..4 {
+            let Some(p) = self.players.get(&players[rand::random::<usize>() % players.len()]) else { continue };
+            let (px, py, pz) = (p.x, p.y, p.z);
+            let angle = rand::random::<f64>() * std::f64::consts::TAU;
+            let dist = 24.0 + rand::random::<f64>() * 24.0;
+            let x = (px + angle.cos() * dist).floor() as i32;
+            let z = (pz + angle.sin() * dist).floor() as i32;
+            let y_start = (py + (rand::random::<f64>() - 0.5) * 48.0)
+                .clamp(MIN_Y as f64 + 2.0, MAX_Y as f64 - 2.0) as i32;
+            let Some((gy, ground)) = self.world.ground_below(x, z, y_start) else { continue };
+            if gy <= MIN_Y || gy >= MAX_Y - 2 || !Self::solid_spawn_ground(ground) {
+                continue;
+            }
+            let above = self.world.get_block(x, gy + 1, z);
+            let above2 = self.world.get_block(x, gy + 2, z);
+            if lighting::opacity(above) >= 15 || lighting::opacity(above2) >= 15 {
+                continue;
+            }
+            let (sky, block) = self.world.light_levels(x, gy + 1, z);
+            let day_sky = if self.is_night() { 0 } else { sky };
+            if block > 7 || day_sky > 7 {
+                continue;
+            }
+            let roll = rand::random::<u32>() % 100;
+            let kind = if roll < 35 {
+                &mobs::ZOMBIE
+            } else if roll < 60 {
+                &mobs::SKELETON
+            } else if roll < 85 {
+                &mobs::CREEPER
+            } else {
+                &mobs::SPIDER
+            };
+            self.spawn_mob(kind, x as f64 + 0.5, gy as f64 + 1.0, z as f64 + 0.5);
+            return;
+        }
+    }
+
+    /// Nearest living, non-spectator player within `range` blocks.
+    fn nearest_player(&self, x: f64, y: f64, z: f64, range: f64) -> Option<(u64, f64, f64, f64)> {
+        self.players
+            .iter()
+            .filter(|(_, p)| !p.dead && p.gamemode != 3)
+            .filter_map(|(c, p)| {
+                let d2 = (p.x - x).powi(2) + (p.y - y).powi(2) + (p.z - z).powi(2);
+                if d2 <= range * range {
+                    Some((*c, d2, p.x, p.y, p.z))
+                } else {
+                    None
+                }
+            })
+            .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(c, _, x, y, z)| (c, x, y, z))
+    }
+
+    /// True when no opaque block lies between two points (stepped ray).
+    fn has_line_of_sight(&self, from: (f64, f64, f64), to: (f64, f64, f64)) -> bool {
+        let (dx, dy, dz) = (to.0 - from.0, to.1 - from.1, to.2 - from.2);
+        let dist = (dx * dx + dy * dy + dz * dz).sqrt();
+        if dist < 0.5 {
+            return true;
+        }
+        let steps = (dist / 0.35).ceil() as i32;
+        for i in 1..steps {
+            let t = i as f64 / steps as f64;
+            let x = (from.0 + dx * t).floor() as i32;
+            let y = (from.1 + dy * t).floor() as i32;
+            let z = (from.2 + dz * t).floor() as i32;
+            if lighting::opacity(self.world.get_block(x, y, z)) >= 15 {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Gravity snapping for a mob: settles on the ground below it.
+    fn move_mob_ground(&self, m: &mut Mob) {
+        if let Some((gy, _)) = self.world.ground_below(m.x.floor() as i32, m.z.floor() as i32, m.y.ceil() as i32 + 1) {
+            let ground = gy as f64 + 1.0;
+            if m.y > ground + 1e-4 {
+                m.y = (m.y - 0.35).max(ground);
+            } else if m.y < ground {
+                m.y = (m.y + 0.35).min(ground);
+            }
+        } else {
+            m.y -= 0.35;
+        }
+    }
+
+    /// Steps a mob horizontally toward `(dir_x, dir_z)` when the destination
+    /// is walkable ground at most about one block above or below. Returns
+    /// false when blocked (wall, water or drop).
+    fn step_mob(&self, m: &mut Mob, dir_x: f64, dir_z: f64, speed: f64) -> bool {
+        let len = (dir_x * dir_x + dir_z * dir_z).sqrt();
+        if len < 1e-6 {
+            return false;
+        }
+        let nx = m.x + dir_x / len * speed;
+        let nz = m.z + dir_z / len * speed;
+        let (bx, bz) = (nx.floor() as i32, nz.floor() as i32);
+        match self.world.ground_below(bx, bz, m.y.ceil() as i32 + 2) {
+            Some((gy, state)) => {
+                let above = self.world.get_block(bx, gy + 1, bz);
+                let wet = matches!(data::block_name(above), Some("minecraft:water") | Some("minecraft:lava"));
+                let dy = (gy as f64 + 1.0) - m.y;
+                if !Self::walkable_ground(state) || wet || dy.abs() > 1.2 {
+                    false
+                } else {
+                    m.x = nx;
+                    m.z = nz;
+                    m.y = gy as f64 + 1.0;
+                    true
+                }
+            }
+            None => false,
+        }
+    }
+
+    /// Fires an arrow from a skeleton toward a target.
+    fn shoot_arrow(&mut self, from: (f64, f64, f64), to: (f64, f64, f64), base_damage: f32) {
+        let dx = to.0 - from.0;
+        let dy = (to.1 - 0.2) - from.1;
+        let dz = to.2 - from.2;
+        let dist = (dx * dx + dy * dy + dz * dz).sqrt().max(0.1);
+        let speed = 0.85;
+        let vx = dx / dist * speed + (rand::random::<f64>() - 0.5) * 0.02;
+        let vy = dy / dist * speed + (rand::random::<f64>() - 0.5) * 0.02;
+        let vz = dz / dist * speed + (rand::random::<f64>() - 0.5) * 0.02;
+        let eid = self.next_entity();
+        let uuid = Uuid::from_i128(rand::random());
+        let damage = self.hostile_damage(base_damage);
+        self.arrows.insert(
+            eid,
+            Arrow { entity_id: eid, x: from.0, y: from.1, z: from.2, vx, vy, vz, damage, age: 0 },
+        );
+        let arrow_type = data::entity_type_id("minecraft:arrow").unwrap_or(0);
+        let yaw = (-dx).atan2(dz).to_degrees() as f32;
+        let pitch = (-dy).atan2((dx * dx + dz * dz).sqrt()).to_degrees() as f32;
+        self.broadcast_packet(&Clientbound::BundleDelimiter);
+        self.broadcast_packet(&Clientbound::AddEntity {
+            entity_id: eid,
+            uuid,
+            entity_type: arrow_type,
+            x: from.0,
+            y: from.1,
+            z: from.2,
+            velocity: [vx, vy, vz],
+            yaw,
+            pitch,
+            head_yaw: yaw,
+            data: 0,
+        });
+        self.broadcast_packet(&Clientbound::BundleDelimiter);
+    }
+
+    /// Per-tick arrow physics and player hit checks.
+    fn tick_arrows(&mut self) {
+        let ids: Vec<i32> = self.arrows.keys().copied().collect();
+        for eid in ids {
+            let Some(mut a) = self.arrows.remove(&eid) else { continue };
+            a.age += 1;
+            a.vy -= 0.05;
+            a.x += a.vx;
+            a.y += a.vy;
+            a.z += a.vz;
+            let mut remove = a.age > 200 || a.y < MIN_Y as f64 - 10.0;
+            if !remove {
+                let state = self.world.get_block(a.x.floor() as i32, a.y.floor() as i32, a.z.floor() as i32);
+                let passable = matches!(
+                    data::block_name(state),
+                    Some(
+                        "minecraft:air"
+                            | "minecraft:cave_air"
+                            | "minecraft:void_air"
+                            | "minecraft:water"
+                            | "minecraft:short_grass"
+                            | "minecraft:tall_grass"
+                            | "minecraft:fern"
+                            | "minecraft:large_fern"
+                            | "minecraft:dead_bush"
+                            | "minecraft:seagrass"
+                            | "minecraft:poppy"
+                            | "minecraft:dandelion"
+                    )
+                );
+                if !passable {
+                    remove = true;
+                }
+            }
+            if !remove {
+                let conns: Vec<u64> = self.players.keys().copied().collect();
+                for conn in conns {
+                    let Some(p) = self.players.get(&conn) else { continue };
+                    if p.dead || p.gamemode == 3 {
+                        continue;
+                    }
+                    let d2 = (p.x - a.x).powi(2) + (p.y + 1.0 - a.y).powi(2) + (p.z - a.z).powi(2);
+                    if d2 <= 0.6 * 0.6 {
+                        self.damage_player(conn, a.damage, "was shot by Skeleton", false);
+                        remove = true;
+                        break;
+                    }
+                }
+            }
+            self.broadcast_packet(&Clientbound::TeleportEntity {
+                entity_id: eid,
+                x: a.x,
+                y: a.y,
+                z: a.z,
+                yaw: 0.0,
+                pitch: 0.0,
+                on_ground: false,
+            });
+            if remove {
+                self.broadcast_packet(&Clientbound::RemoveEntities { entity_ids: vec![eid] });
+            } else {
+                self.arrows.insert(eid, a);
+            }
+        }
+    }
+
+    /// Creeper explosion: breaks weak blocks in a radius, drops some items
+    /// and damages nearby players with distance falloff.
+    fn explode_at(&mut self, cx: f64, cy: f64, cz: f64, radius: f64) {
+        let (bx, by, bz) = (cx.floor() as i32, cy.floor() as i32, cz.floor() as i32);
+        let r = radius.ceil() as i32;
+        let air = self.world.ids.air;
+        let mut broken = Vec::new();
+        for dy in -r..=r {
+            for dz in -r..=r {
+                for dx in -r..=r {
+                    let x = bx + dx;
+                    let y = by + dy;
+                    let z = bz + dz;
+                    if !(MIN_Y..=MAX_Y).contains(&y) {
+                        continue;
+                    }
+                    let d2 = (dx * dx + dy * dy + dz * dz) as f64;
+                    if d2 > radius * radius {
+                        continue;
+                    }
+                    let state = self.world.get_block(x, y, z);
+                    let Some(name) = data::block_name(state) else { continue };
+                    if matches!(
+                        name,
+                        "minecraft:air"
+                            | "minecraft:cave_air"
+                            | "minecraft:void_air"
+                            | "minecraft:water"
+                            | "minecraft:lava"
+                            | "minecraft:bedrock"
+                            | "minecraft:obsidian"
+                            | "minecraft:crying_obsidian"
+                            | "minecraft:barrier"
+                            | "minecraft:end_portal_frame"
+                    ) {
+                        continue;
+                    }
+                    if d2 > (radius - 1.0).powi(2) && rand::random::<f32>() < 0.35 {
+                        continue;
+                    }
+                    broken.push((x, y, z, state));
+                }
+            }
+        }
+        for (x, y, z, old) in broken {
+            if self.set_block_notify(x, y, z, air) && rand::random::<f32>() < 0.3 {
+                if let Some(drop) = block_drop(old) {
+                    let vx = (rand::random::<f64>() - 0.5) * 0.3;
+                    let vz = (rand::random::<f64>() - 0.5) * 0.3;
+                    self.spawn_item(drop, x as f64 + 0.5, y as f64 + 0.25, z as f64 + 0.5, vx, 0.2, vz);
+                }
+            }
+        }
+        let conns: Vec<u64> = self.players.keys().copied().collect();
+        for conn in conns {
+            let Some(p) = self.players.get(&conn) else { continue };
+            if p.dead {
+                continue;
+            }
+            let d = ((p.x - cx).powi(2) + (p.y + 1.0 - cy).powi(2) + (p.z - cz).powi(2)).sqrt();
+            if d > 6.0 {
+                continue;
+            }
+            let base = match self.difficulty {
+                1 => 8.0,
+                2 => 14.0,
+                3 => 20.0,
+                _ => 0.0,
+            };
+            let damage = base * (1.0 - d / 6.0);
+            if damage > 0.0 {
+                self.damage_player(conn, damage, "was blown up by Creeper", false);
+            }
         }
     }
 
@@ -1908,87 +2523,125 @@ impl Core {
 
     fn tick_mob(&mut self, eid: i32) {
         let Some(mut m) = self.mobs.remove(&eid) else { return };
+        let despawn = if m.kind.hostile { 128.0 } else { 96.0 };
         let seen = self
             .players
             .values()
-            .any(|p| (p.x - m.x).powi(2) + (p.z - m.z).powi(2) <= 96.0 * 96.0);
-        if !seen || m.y < MIN_Y as f64 - 16.0 {
+            .any(|p| (p.x - m.x).powi(2) + (p.z - m.z).powi(2) <= despawn * despawn);
+        if !seen || m.y < MIN_Y as f64 - 16.0 || (m.kind.hostile && self.difficulty == 0) {
             self.remove_mob_entity(eid);
             return;
         }
-        m.ai_timer -= 1;
-        if m.ai_timer <= 0 {
-            if rand::random::<f32>() < 0.6 {
-                m.walking = true;
-                m.target_yaw = rand::random::<f32>() * 360.0;
-                m.ai_timer = 30 + (rand::random::<u32>() % 60) as i32;
+        if m.attack_cooldown > 0 {
+            m.attack_cooldown -= 1;
+        }
+        // Zombies and skeletons burn under the open daytime sky.
+        if m.kind.burns_in_daylight && !self.is_night() {
+            let (sky, block) =
+                self.world.light_levels(m.x.floor() as i32, m.y.ceil() as i32, m.z.floor() as i32);
+            if sky >= 15 && block >= 14 {
+                m.burn_timer -= 1;
+                if m.burn_timer <= 0 {
+                    m.burn_timer = 20;
+                    m.health -= 1.0;
+                    if m.health <= 0.0 {
+                        self.remove_mob_entity(eid);
+                        self.drop_mob_drops(m.kind, m.x, m.y, m.z);
+                        return;
+                    }
+                    self.broadcast_packet(&Clientbound::SetEntityData {
+                        entity_id: eid,
+                        metadata: vec![MetadataEntry::health(m.health)],
+                    });
+                }
             } else {
-                m.walking = false;
-                m.ai_timer = 20 + (rand::random::<u32>() % 50) as i32;
+                m.burn_timer = 20;
             }
         }
+        let target = if m.kind.hostile {
+            self.nearest_player(m.x, m.y, m.z, m.kind.follow_range)
+        } else {
+            None
+        };
         let old = (m.x, m.y, m.z, m.yaw);
-        // Gravity: settle on the ground below the mob.
-        if let Some((gy, _)) = self.world.ground_below(m.x.floor() as i32, m.z.floor() as i32, m.y.ceil() as i32 + 1) {
-            let ground = gy as f64 + 1.0;
-            if m.y > ground + 1e-4 {
-                m.y = (m.y - 0.35).max(ground);
-            } else if m.y < ground {
-                m.y = (m.y + 0.35).min(ground);
+        if let Some((tconn, tx, ty, tz)) = target {
+            let dx = tx - m.x;
+            let dz = tz - m.z;
+            let dy = ty - m.y;
+            let dist = (dx * dx + dy * dy + dz * dz).sqrt();
+            let desired = (-dx).atan2(dz).to_degrees();
+            let diff = (desired - m.yaw + 540.0).rem_euclid(360.0) - 180.0;
+            m.yaw = (m.yaw + diff.clamp(-20.0, 20.0)).rem_euclid(360.0);
+            let mut exploded = false;
+            if m.kind.explodes {
+                if dist <= 3.0 || (m.fuse >= 0 && dist <= 6.0) {
+                    if m.fuse < 0 {
+                        m.fuse = 30;
+                    }
+                    m.fuse -= 1;
+                    if m.fuse <= 0 {
+                        exploded = true;
+                    }
+                } else if m.fuse >= 0 {
+                    m.fuse -= 1;
+                    if m.fuse <= 0 {
+                        exploded = true;
+                    }
+                }
+            }
+            if exploded {
+                self.remove_mob_entity(eid);
+                self.explode_at(m.x, m.y + 0.5, m.z, 3.0);
+                return;
+            }
+            if m.kind.explodes && m.fuse >= 0 {
+                // Stand still while the fuse burns.
+            } else if m.kind.ranged {
+                let eye = (m.x, m.y + 1.5, m.z);
+                let target_eye = (tx, ty + 1.62, tz);
+                let sight = self.has_line_of_sight(eye, target_eye);
+                if dist <= 12.0 && m.attack_cooldown == 0 && sight {
+                    self.shoot_arrow(eye, target_eye, m.kind.attack_damage);
+                    m.attack_cooldown = m.kind.attack_interval;
+                } else if dist > 7.0 || !sight {
+                    self.move_mob_ground(&mut m);
+                    self.step_mob(&mut m, dx, dz, m.kind.speed);
+                }
+            } else if dist <= 1.9 {
+                if m.attack_cooldown == 0 {
+                    let damage = self.hostile_damage(m.kind.attack_damage);
+                    if damage > 0.0 {
+                        let cause = format!("was slain by {}", mobs::display_name(m.kind));
+                        self.damage_player(tconn, damage, &cause, false);
+                    }
+                    m.attack_cooldown = m.kind.attack_interval;
+                }
+            } else {
+                self.move_mob_ground(&mut m);
+                self.step_mob(&mut m, dx, dz, m.kind.speed);
             }
         } else {
-            m.y -= 0.35;
-        }
-        // Wandering: turn toward the target yaw and step forward when the
-        // destination block is safe ground close to the current height.
-        if m.walking {
-            let diff = (m.target_yaw - m.yaw + 540.0).rem_euclid(360.0) - 180.0;
-            m.yaw = (m.yaw + diff.clamp(-15.0, 15.0)).rem_euclid(360.0);
-            let rad = (m.yaw as f64).to_radians();
-            let nx = m.x - rad.sin() * 0.11;
-            let nz = m.z + rad.cos() * 0.11;
-            let (bx, bz) = (nx.floor() as i32, nz.floor() as i32);
-            let destination = self.world.ground_below(bx, bz, m.y.ceil() as i32 + 2);
-            let blocked = match destination {
-                Some((gy, state)) => {
-                    let above = self.world.get_block(bx, gy + 1, bz);
-                    let wet = matches!(data::block_name(above), Some("minecraft:water") | Some("minecraft:lava"));
-                    let walkable = matches!(
-                        data::block_name(state),
-                        Some(
-                            "minecraft:grass_block"
-                                | "minecraft:dirt"
-                                | "minecraft:coarse_dirt"
-                                | "minecraft:podzol"
-                                | "minecraft:sand"
-                                | "minecraft:red_sand"
-                                | "minecraft:gravel"
-                                | "minecraft:stone"
-                                | "minecraft:granite"
-                                | "minecraft:diorite"
-                                | "minecraft:andesite"
-                                | "minecraft:oak_log"
-                                | "minecraft:birch_log"
-                                | "minecraft:snow_block"
-                                | "minecraft:moss_block"
-                                | "minecraft:mud"
-                                | "minecraft:farmland"
-                                | "minecraft:oak_planks"
-                        )
-                    );
-                    let dy = (gy as f64 + 1.0) - m.y;
-                    !walkable || wet || dy.abs() > 1.2
+            // Wandering AI (passive mobs and hostile mobs without a target).
+            m.ai_timer -= 1;
+            if m.ai_timer <= 0 {
+                if rand::random::<f32>() < 0.6 {
+                    m.walking = true;
+                    m.target_yaw = rand::random::<f32>() * 360.0;
+                    m.ai_timer = 30 + (rand::random::<u32>() % 60) as i32;
+                } else {
+                    m.walking = false;
+                    m.ai_timer = 20 + (rand::random::<u32>() % 50) as i32;
                 }
-                None => true,
-            };
-            if blocked {
-                // Bumped into an edge or water: pick a new direction soon.
-                m.target_yaw = (m.yaw + 90.0 + rand::random::<f32>() * 180.0).rem_euclid(360.0);
-                m.ai_timer = m.ai_timer.min(10);
-            } else if let Some((gy, _)) = destination {
-                m.x = nx;
-                m.z = nz;
-                m.y = gy as f64 + 1.0;
+            }
+            self.move_mob_ground(&mut m);
+            if m.walking {
+                let diff = (m.target_yaw - m.yaw + 540.0).rem_euclid(360.0) - 180.0;
+                m.yaw = (m.yaw + diff.clamp(-15.0, 15.0)).rem_euclid(360.0);
+                let rad = (m.yaw as f64).to_radians();
+                if !self.step_mob(&mut m, -rad.sin(), rad.cos(), m.kind.speed) {
+                    m.target_yaw = (m.yaw + 90.0 + rand::random::<f32>() * 180.0).rem_euclid(360.0);
+                    m.ai_timer = m.ai_timer.min(10);
+                }
             }
         }
         let moved = (m.x - old.0).abs() > 1e-6
@@ -2139,10 +2792,13 @@ impl Core {
         if self.tick_count % 100 != 0 {
             return;
         }
-        if self.world.dirty_chunks() > 0 {
-            // Persist modified chunks only; level.dat and player files stay
-            // under the autosave and shutdown paths.
-            if let Err(e) = self.world.save_dirty(&self.region_dir) {
+        let entity_tags = self.entity_tags_by_chunk();
+        let has_saved_entities = self.world.chunks.values().any(|c| c.had_entities);
+        if self.world.dirty_chunks() > 0 || !entity_tags.is_empty() || has_saved_entities {
+            // Persist modified chunks and chunks holding entities only;
+            // level.dat and player files stay under the autosave and shutdown
+            // paths.
+            if let Err(e) = self.world.save_dirty_with_entities(&self.region_dir, &entity_tags) {
                 warn!("saving chunks before eviction failed: {}", e);
             }
         }
@@ -2155,11 +2811,39 @@ impl Core {
                 }
             }
         }
-        let before = self.world.chunks.len();
+        let before: HashSet<(i32, i32)> = self.world.chunks.keys().copied().collect();
         self.world.chunks.retain(|k, c| c.dirty || keep.contains(k));
-        let removed = before - self.world.chunks.len();
-        if removed > 0 {
-            debug!("evicted {} chunks from memory", removed);
+        let removed_keys: Vec<(i32, i32)> = before.into_iter().filter(|k| !self.world.chunks.contains_key(k)).collect();
+        if !removed_keys.is_empty() {
+            // Live entities of evicted chunks were saved above; drop them from
+            // memory so they are not simulated twice after the chunk reloads.
+            let removed: HashSet<(i32, i32)> = removed_keys.iter().copied().collect();
+            let gone_mobs: Vec<i32> = self
+                .mobs
+                .iter()
+                .filter(|(_, m)| removed.contains(&((m.x.floor() as i32) >> 4, (m.z.floor() as i32) >> 4)))
+                .map(|(id, _)| *id)
+                .collect();
+            for eid in gone_mobs {
+                self.mobs.remove(&eid);
+                self.remove_mob_entity(eid);
+            }
+            let gone_items: Vec<i32> = self
+                .entities
+                .iter()
+                .filter(|(_, e)| removed.contains(&((e.x.floor() as i32) >> 4, (e.z.floor() as i32) >> 4)))
+                .map(|(id, _)| *id)
+                .collect();
+            if !gone_items.is_empty() {
+                self.broadcast_packet(&Clientbound::RemoveEntities { entity_ids: gone_items.clone() });
+                for eid in gone_items {
+                    self.entities.remove(&eid);
+                }
+            }
+            for key in removed_keys {
+                self.entity_chunks_loaded.remove(&key);
+            }
+            debug!("evicted {} chunks from memory", removed.len());
         }
     }
 
@@ -3117,7 +3801,8 @@ impl Core {
     // -----------------------------------------------------------------------
 
     fn save_world(&mut self) -> usize {
-        let saved = match self.world.save_dirty(&self.region_dir) {
+        let entity_tags = self.entity_tags_by_chunk();
+        let saved = match self.world.save_dirty_with_entities(&self.region_dir, &entity_tags) {
             Ok(n) => n,
             Err(e) => {
                 warn!("saving chunks failed: {}", e);
@@ -3241,6 +3926,29 @@ fn tag_f32(tag: &Tag) -> Option<f32> {
         Tag::Int(v) => Some(*v as f32),
         _ => None,
     }
+}
+
+/// Entity/player UUID as the vanilla four-int array.
+fn uuid_tag(uuid: &Uuid) -> Tag {
+    let b = uuid.0;
+    Tag::IntArray(vec![
+        i32::from_be_bytes([b[0], b[1], b[2], b[3]]),
+        i32::from_be_bytes([b[4], b[5], b[6], b[7]]),
+        i32::from_be_bytes([b[8], b[9], b[10], b[11]]),
+        i32::from_be_bytes([b[12], b[13], b[14], b[15]]),
+    ])
+}
+
+fn tag_uuid(tag: &Tag) -> Option<Uuid> {
+    let Tag::IntArray(parts) = tag else { return None };
+    if parts.len() != 4 {
+        return None;
+    }
+    let mut bytes = [0u8; 16];
+    for (i, part) in parts.iter().enumerate() {
+        bytes[i * 4..i * 4 + 4].copy_from_slice(&part.to_be_bytes());
+    }
+    Some(Uuid::from_bytes(bytes))
 }
 
 /// Parses an absolute or `~`/`~N` relative coordinate as a float.

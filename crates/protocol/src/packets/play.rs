@@ -270,6 +270,11 @@ pub enum Clientbound {
         warning_time: i32,
     },
     KeepAlive { id: i64 },
+    LightUpdate {
+        x: i32,
+        z: i32,
+        data: Bytes,
+    },
     Login(Box<PlayLogin>),
     Ping { id: i32 },
     PlayerAbilities { flags: u8, flying_speed: f32, fov: f32 },
@@ -373,6 +378,7 @@ impl Clientbound {
             Clientbound::GameEvent { .. } => ids::play_clientbound::GAME_EVENT,
             Clientbound::InitializeBorder { .. } => ids::play_clientbound::INITIALIZE_BORDER,
             Clientbound::KeepAlive { .. } => ids::play_clientbound::KEEP_ALIVE,
+            Clientbound::LightUpdate { .. } => ids::play_clientbound::LIGHT_UPDATE,
             Clientbound::Login(_) => ids::play_clientbound::LOGIN,
             Clientbound::Ping { .. } => ids::play_clientbound::PING,
             Clientbound::PlayerAbilities { .. } => ids::play_clientbound::PLAYER_ABILITIES,
@@ -499,6 +505,11 @@ impl Clientbound {
                 w.write_varint(*warning_time);
             }
             Clientbound::KeepAlive { id } => w.write_i64(*id),
+            Clientbound::LightUpdate { x, z, data } => {
+                w.write_varint(*x);
+                w.write_varint(*z);
+                w.write_raw(data);
+            }
             Clientbound::Login(login) => login.encode_body(&mut w),
             Clientbound::Ping { id } => w.write_i32(*id),
             Clientbound::PlayerAbilities { flags, flying_speed, fov } => {

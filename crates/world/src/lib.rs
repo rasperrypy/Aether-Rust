@@ -21,7 +21,9 @@ use aether_nbt::{Compound, Tag};
 use aether_protocol::{ids, Writer};
 use aether_storage::{self as storage, StorageError};
 
+pub mod lighting;
 pub mod worldgen;
+pub use lighting::ChunkLight;
 pub use worldgen::{biome_name_at, column_info, terrain_height, terrain_landing_y, Biome, ALL_BIOMES, SEA_LEVEL};
 
 pub const MIN_Y: i32 = -64;
@@ -53,6 +55,16 @@ pub struct Chunk {
     /// Per-section biome ids for 4×4×4 cells, indexed by
     /// `section * 64 + y4 * 16 + z4 * 4 + x4`.
     pub biomes: Vec<u16>,
+    /// Computed sky and block light. `None` for fresh flat chunks (encoded
+    /// with the captured static flat light layout) and for chunks whose
+    /// blocks changed since the last light computation.
+    pub light: Option<lighting::ChunkLight>,
+    /// Entity NBT compounds loaded from disk and not yet handed to the core
+    /// simulation (`entities` list of the chunk compound).
+    pub entities: Vec<Compound>,
+    /// True when the chunk's on-disk entity list was not empty at the last
+    /// load or save, so a later save must rewrite (or clear) that list.
+    pub had_entities: bool,
     pub dirty: bool,
     /// Original disk NBT compound when the chunk was loaded from a region
     /// file, so that fields Aether does not model are preserved on save.
@@ -73,7 +85,17 @@ impl Chunk {
                 base[3 * 256 + column] = ids.grass_block as u16;
             }
         }
-        Chunk { x, z, blocks, biomes: vec![ids.plains_biome as u16; SECTIONS * 64], dirty: false, original: None }
+        Chunk {
+            x,
+            z,
+            blocks,
+            biomes: vec![ids.plains_biome as u16; SECTIONS * 64],
+            light: None,
+            entities: Vec::new(),
+            had_entities: false,
+            dirty: false,
+            original: None,
+        }
     }
 
     #[inline]
@@ -103,6 +125,7 @@ impl Chunk {
         self.blocks[idx] = new;
         if changed {
             self.dirty = true;
+            self.light = None;
         }
         Some(changed)
     }
@@ -296,6 +319,122 @@ impl World {
         self.chunks.values().filter(|c| c.dirty).count()
     }
 
+    // -----------------------------------------------------------------------
+    // Lighting
+    // -----------------------------------------------------------------------
+
+    /// (Re)computes the light of one loaded chunk from its blocks and the
+    /// border light of its four neighbours.
+    pub fn compute_chunk_light_at(&mut self, cx: i32, cz: i32) -> bool {
+        let Some(center) = self.chunks.get(&(cx, cz)) else { return false };
+        let w = self.chunks.get(&(cx - 1, cz)).and_then(|c| c.light.as_ref());
+        let e = self.chunks.get(&(cx + 1, cz)).and_then(|c| c.light.as_ref());
+        let n = self.chunks.get(&(cx, cz - 1)).and_then(|c| c.light.as_ref());
+        let s = self.chunks.get(&(cx, cz + 1)).and_then(|c| c.light.as_ref());
+        let light = lighting::compute_chunk_light(center, [w, e, n, s]);
+        if let Some(chunk) = self.chunks.get_mut(&(cx, cz)) {
+            chunk.light = Some(light);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Computes light for every loaded chunk that has none yet (newly loaded
+    /// or generated chunks), then spreads light across chunk borders until
+    /// no chunk border is darker than the light arriving from its neighbour.
+    pub fn ensure_light_loaded(&mut self) {
+        let missing: Vec<(i32, i32)> = self
+            .chunks
+            .iter()
+            .filter(|(_, c)| c.light.is_none())
+            .map(|(k, _)| *k)
+            .collect();
+        if missing.is_empty() {
+            // Still run a cheap check: freshly lit chunks may need to brighten
+            // neighbours that were computed earlier.
+        }
+        for (cx, cz) in missing {
+            self.compute_chunk_light_at(cx, cz);
+        }
+        for _ in 0..8 {
+            let coords: Vec<(i32, i32)> = self.chunks.keys().copied().collect();
+            let mut changed = false;
+            for (cx, cz) in coords {
+                let needs = {
+                    let Some(center) = self.chunks.get(&(cx, cz)) else { continue };
+                    let Some(light) = center.light.as_ref() else { continue };
+                    let w = self.chunks.get(&(cx - 1, cz)).and_then(|c| c.light.as_ref());
+                    let e = self.chunks.get(&(cx + 1, cz)).and_then(|c| c.light.as_ref());
+                    let n = self.chunks.get(&(cx, cz - 1)).and_then(|c| c.light.as_ref());
+                    let s = self.chunks.get(&(cx, cz + 1)).and_then(|c| c.light.as_ref());
+                    lighting::border_needs_relight(center, light, [w, e, n, s])
+                };
+                if needs {
+                    self.compute_chunk_light_at(cx, cz);
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+    }
+
+    /// Recomputes light after a block change in chunk `(cx, cz)`: the 3×3
+    /// loaded chunks around it are computed again from scratch (a torch or a
+    /// removed block reaches at most 15 blocks). Returns the recomputed
+    /// chunks, whose light packets must be sent to clients.
+    pub fn relight_area(&mut self, cx: i32, cz: i32) -> Vec<(i32, i32)> {
+        let offsets = [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)];
+        let present: Vec<(i32, i32)> = offsets
+            .iter()
+            .map(|(dx, dz)| (cx + dx, cz + dz))
+            .filter(|key| self.chunks.contains_key(key))
+            .collect();
+        for &(x, z) in &present {
+            if let Some(chunk) = self.chunks.get_mut(&(x, z)) {
+                chunk.light = None;
+            }
+        }
+        for &(x, z) in &present {
+            self.compute_chunk_light_at(x, z);
+        }
+        present
+    }
+
+    /// Light data bytes for a loaded chunk, used by `light_update` packets.
+    pub fn chunk_light_data(&self, cx: i32, cz: i32) -> Option<Vec<u8>> {
+        let chunk = self.chunks.get(&(cx, cz))?;
+        let light = chunk.light.as_ref()?;
+        Some(lighting::light_data_bytes(light))
+    }
+
+    /// Sky and block light level at a block position (15, 0 when the chunk
+    /// has no computed light).
+    pub fn light_levels(&self, x: i32, y: i32, z: i32) -> (u8, u8) {
+        if !(MIN_Y..=MAX_Y).contains(&y) {
+            return (15, 0);
+        }
+        let (cx, cz) = (x >> 4, z >> 4);
+        let Some(chunk) = self.chunks.get(&(cx, cz)) else { return (15, 0) };
+        let Some(light) = chunk.light.as_ref() else {
+            let top = chunk.top_y(x, z, &self.ids);
+            return if y > top { (15, 0) } else { (0, 0) };
+        };
+        let cell = (((y - MIN_Y) as usize) >> 4) * SECTION_VOLUME
+            + ((((y - MIN_Y) & 15) as usize) * 256)
+            + (z & 15) as usize * 16
+            + (x & 15) as usize;
+        (lighting::nibble(&light.sky, cell), lighting::nibble(&light.block, cell))
+    }
+
+    /// Highest block light level found in a vertical column section range,
+    /// with no player time darkening (used by hostile spawn checks).
+    pub fn block_light_at(&self, x: i32, y: i32, z: i32) -> u8 {
+        self.light_levels(x, y, z).1
+    }
+
     /// Loads a chunk from the region directory if it exists on disk and is not
     /// loaded yet. Returns true when the chunk is now in memory.
     pub fn load_chunk(&mut self, region_dir: &Path, legacy_dir: &Path, cx: i32, cz: i32) -> bool {
@@ -317,7 +456,38 @@ impl World {
 
     /// Saves every dirty chunk to the region directory and clears dirty flags.
     pub fn save_dirty(&mut self, region_dir: &Path) -> Result<usize, StorageError> {
-        let dirty: Vec<(i32, i32)> = self.chunks.values().filter(|c| c.dirty).map(|c| (c.x, c.z)).collect();
+        self.save_dirty_with_entities(region_dir, &HashMap::new())
+    }
+
+    /// Saves dirty chunks and every chunk that holds live entities (or had an
+    /// entity list on disk). `entities` maps chunk coordinates to the NBT
+    /// compounds to write into the chunk `entities` list.
+    pub fn save_dirty_with_entities(
+        &mut self,
+        region_dir: &Path,
+        entities: &HashMap<(i32, i32), Vec<Tag>>,
+    ) -> Result<usize, StorageError> {
+        // Entities that walked into a chunk which is no longer in memory need
+        // that chunk back so their data can be written into its NBT.
+        let missing: Vec<(i32, i32)> = entities
+            .iter()
+            .filter(|(key, list)| !list.is_empty() && !self.chunks.contains_key(key))
+            .map(|(key, _)| *key)
+            .collect();
+        for (cx, cz) in missing {
+            let chunk = self.generated_chunk(cx, cz);
+            self.chunks.insert((cx, cz), chunk);
+        }
+        let dirty: Vec<(i32, i32)> = self
+            .chunks
+            .values()
+            .filter(|c| {
+                c.dirty
+                    || c.had_entities
+                    || entities.get(&(c.x, c.z)).map(|list| !list.is_empty()).unwrap_or(false)
+            })
+            .map(|c| (c.x, c.z))
+            .collect();
         if dirty.is_empty() {
             return Ok(0);
         }
@@ -325,18 +495,29 @@ impl World {
         let mut written = Vec::with_capacity(dirty.len());
         for (cx, cz) in &dirty {
             let existing = self.chunks.get(&(*cx, *cz)).and_then(|c| c.original.clone());
-            let nbt = self.chunk_nbt(*cx, *cz, existing.as_ref());
+            let list = entities.get(&(*cx, *cz)).cloned().unwrap_or_default();
+            let nbt = self.chunk_nbt_with_entities(*cx, *cz, existing.as_ref(), &list);
             payloads.push((*cx, *cz, aether_nbt::write_root("", &nbt)));
-            written.push((*cx, *cz, nbt));
+            written.push((*cx, *cz, nbt, !list.is_empty()));
         }
         let saved = storage::save_chunks(region_dir, &payloads)?;
-        for (cx, cz, nbt) in written {
+        for (cx, cz, nbt, has_entities) in written {
             if let Some(chunk) = self.chunks.get_mut(&(cx, cz)) {
                 chunk.dirty = false;
+                chunk.had_entities = has_entities;
                 chunk.original = Some(nbt);
             }
         }
         Ok(saved)
+    }
+
+    /// Removes and returns the entity NBT stored with a chunk (the first time
+    /// the chunk is loaded into the simulation).
+    pub fn take_chunk_entities(&mut self, cx: i32, cz: i32) -> Vec<Compound> {
+        match self.chunks.get_mut(&(cx, cz)) {
+            Some(chunk) => std::mem::take(&mut chunk.entities),
+            None => Vec::new(),
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -403,7 +584,19 @@ impl World {
         w.write_varint(sections.len() as i32);
         w.write_raw(&sections);
         w.write_varint(0); // block entities
-        write_light_data(&mut w, chunk, self.is_flat(), &self.ids);
+        if self.is_flat() && chunk.light.is_none() {
+            write_flat_light_data(&mut w);
+        } else {
+            let computed;
+            let light = match chunk.light.as_ref() {
+                Some(light) => light,
+                None => {
+                    computed = lighting::compute_chunk_light(chunk, [None; 4]);
+                    &computed
+                }
+            };
+            w.write_raw(&lighting::light_data_bytes(light));
+        }
         w.into_inner().to_vec()
     }
 
@@ -423,6 +616,28 @@ impl World {
     /// Builds the 26.3 chunk NBT compound (the contents of a region chunk).
     /// When `existing` is given, unknown keys from it are preserved.
     pub fn chunk_nbt(&self, cx: i32, cz: i32, existing: Option<&Compound>) -> Compound {
+        self.chunk_nbt_inner(cx, cz, existing, None)
+    }
+
+    /// Chunk NBT with an explicit `entities` list (live mobs and item
+    /// entities written by the core simulation).
+    pub fn chunk_nbt_with_entities(
+        &self,
+        cx: i32,
+        cz: i32,
+        existing: Option<&Compound>,
+        entities: &[Tag],
+    ) -> Compound {
+        self.chunk_nbt_inner(cx, cz, existing, Some(entities))
+    }
+
+    fn chunk_nbt_inner(
+        &self,
+        cx: i32,
+        cz: i32,
+        existing: Option<&Compound>,
+        entities: Option<&[Tag]>,
+    ) -> Compound {
         let generated;
         let chunk: &Chunk = match self.chunks.get(&(cx, cz)) {
             Some(chunk) => chunk,
@@ -485,10 +700,9 @@ impl World {
             }
             sec.insert("biomes", Tag::Compound(biomes));
 
-            // Sky light: flat worlds keep the captured layout sent in the chunk
-            // packet; terrain worlds compute the same per-section nibble sky
-            // light arrays that are sent over the network.
-            if self.is_flat() {
+            // Sky and block light: fresh flat chunks keep the captured flat
+            // layout; every other chunk writes its computed nibble arrays.
+            if self.is_flat() && chunk.light.is_none() {
                 if section == 0 {
                     let mut light = vec![0u8; 512];
                     light.extend_from_slice(&[0xFFu8; 1536]);
@@ -497,22 +711,22 @@ impl World {
                     sec.insert("SkyLight", Tag::ByteArray(vec![0xFFu8; 2048]));
                 }
             } else {
-                let base_y = MIN_Y + section as i32 * 16;
-                let mut light = vec![0u8; 2048];
-                let mut any = false;
-                for layer in 0..16i32 {
-                    for z in 0..16i32 {
-                        for x in 0..16i32 {
-                            if base_y + layer > chunk.top_y(x, z, &self.ids) {
-                                let block = layer as usize * 256 + z as usize * 16 + x as usize;
-                                light[block / 2] |= if block % 2 == 0 { 0x0F } else { 0xF0 };
-                                any = true;
-                            }
-                        }
+                let computed;
+                let light = match chunk.light.as_ref() {
+                    Some(light) => light,
+                    None => {
+                        computed = lighting::compute_chunk_light(chunk, [None; 4]);
+                        &computed
                     }
+                };
+                let start = section * lighting::LIGHT_SECTION_BYTES;
+                let sky = &light.sky[start..start + lighting::LIGHT_SECTION_BYTES];
+                if sky.iter().any(|&b| b != 0) {
+                    sec.insert("SkyLight", Tag::ByteArray(sky.to_vec()));
                 }
-                if any {
-                    sec.insert("SkyLight", Tag::ByteArray(light));
+                let block = &light.block[start..start + lighting::LIGHT_SECTION_BYTES];
+                if block.iter().any(|&b| b != 0) {
+                    sec.insert("BlockLight", Tag::ByteArray(block.to_vec()));
                 }
             }
             sections.push(Tag::Compound(sec));
@@ -531,8 +745,15 @@ impl World {
             Tag::List((0..SECTIONS).map(|_| Tag::List(vec![])).collect()),
         );
         root.insert("block_entities", Tag::List(vec![]));
-        if !root.contains("entities") {
-            root.insert("entities", Tag::List(vec![]));
+        match entities {
+            Some(list) => {
+                root.insert("entities", Tag::List(list.to_vec()));
+            }
+            None => {
+                if !root.contains("entities") {
+                    root.insert("entities", Tag::List(vec![]));
+                }
+            }
         }
         root.insert("block_ticks", Tag::List(vec![]));
         root.insert("fluid_ticks", Tag::List(vec![]));
@@ -629,7 +850,23 @@ impl Chunk {
                 }
             }
         }
-        Some(Chunk { x: cx, z: cz, blocks, biomes, dirty: false, original: Some(root.clone()) })
+        let entities: Vec<Compound> = root
+            .get("entities")
+            .and_then(|t| t.as_list())
+            .map(|list| list.iter().filter_map(|t| t.as_compound().cloned()).collect())
+            .unwrap_or_default();
+        let had_entities = !entities.is_empty();
+        Some(Chunk {
+            x: cx,
+            z: cz,
+            blocks,
+            biomes,
+            light: None,
+            entities,
+            had_entities,
+            dirty: false,
+            original: Some(root.clone()),
+        })
     }
 }
 
@@ -848,102 +1085,33 @@ fn write_varint(out: &mut Vec<u8>, value: i32) {
     }
 }
 
-/// Light data for a chunk. Flat worlds emit the exact bytes of the vanilla
+/// Light data for an untouched flat chunk: the exact bytes of the vanilla
 /// 26.3 flat-world capture (sky mask bits 1 and 2, empty sky bit 0, empty
-/// block mask bits 0..2). Other worlds compute per-section sky light from the
-/// column heightmap: blocks above the highest non-air block get level 15.
-fn write_light_data(w: &mut Writer, chunk: &Chunk, flat: bool, ids: &KnownIds) {
-    if flat {
-        // Sky light mask: 1 byte, bits 1 and 2 -> 0x06.
-        w.write_varint(1);
-        w.write_u8(0x06);
-        // Block light mask: empty.
-        w.write_varint(0);
-        // Empty sky light mask: 1 byte, bit 0 -> 0x01.
-        w.write_varint(1);
-        w.write_u8(0x01);
-        // Empty block light mask: 1 byte, bits 0..2 -> 0x07.
-        w.write_varint(1);
-        w.write_u8(0x07);
-        // Sky light arrays: two arrays of 2048 bytes.
-        w.write_varint(2);
-        w.write_varint(2048);
-        let mut first = [0u8; 2048];
-        for b in first.iter_mut().skip(512) {
-            *b = 0xFF;
-        }
-        w.write_raw(&first);
-        w.write_varint(2048);
-        w.write_raw(&[0xFFu8; 2048]);
-        // Block light arrays: none.
-        w.write_varint(0);
-        return;
+/// block mask bits 0..2). Other chunks use the computed light arrays.
+fn write_flat_light_data(w: &mut Writer) {
+    // Sky light mask: 1 byte, bits 1 and 2 -> 0x06.
+    w.write_varint(1);
+    w.write_u8(0x06);
+    // Block light mask: empty.
+    w.write_varint(0);
+    // Empty sky light mask: 1 byte, bit 0 -> 0x01.
+    w.write_varint(1);
+    w.write_u8(0x01);
+    // Empty block light mask: 1 byte, bits 0..2 -> 0x07.
+    w.write_varint(1);
+    w.write_u8(0x07);
+    // Sky light arrays: two arrays of 2048 bytes.
+    w.write_varint(2);
+    w.write_varint(2048);
+    let mut first = [0u8; 2048];
+    for b in first.iter_mut().skip(512) {
+        *b = 0xFF;
     }
-
-    let mut tops = [0i32; 256];
-    for z in 0..16i32 {
-        for x in 0..16i32 {
-            tops[(z * 16 + x) as usize] = chunk.top_y(x, z, ids);
-        }
-    }
-    // Light sections: 26 in total (index 0 is one section below the world,
-    // indexes 1..=24 are the 24 world sections, index 25 is above the world).
-    let mut sky_mask = [false; 26];
-    let mut empty_sky = [false; 26];
-    let mut sky_arrays: Vec<Vec<u8>> = Vec::new();
-    empty_sky[0] = true;
-    for section in 0..SECTIONS {
-        let base_y = MIN_Y + (section as i32) * 16;
-        let mut arr = vec![0u8; 2048];
-        let mut any_lit = false;
-        for layer in 0..16i32 {
-            for z in 0..16usize {
-                for x in 0..16usize {
-                    if base_y + layer > tops[z * 16 + x] {
-                        let block = (layer as usize) * 256 + z * 16 + x;
-                        arr[block / 2] |= if block % 2 == 0 { 0x0F } else { 0xF0 };
-                        any_lit = true;
-                    }
-                }
-            }
-        }
-        if any_lit {
-            sky_mask[section + 1] = true;
-            sky_arrays.push(arr);
-        } else {
-            empty_sky[section + 1] = true;
-        }
-    }
-    // Index 25 (above the world) is left unset like in the vanilla capture.
-    let mut empty_block = [false; 26];
-    for bit in empty_block.iter_mut() {
-        *bit = true;
-    }
-    write_bitset(w, &sky_mask);
-    w.write_varint(0); // block light mask
-    write_bitset(w, &empty_sky);
-    write_bitset(w, &empty_block);
-    w.write_varint(sky_arrays.len() as i32);
-    for arr in &sky_arrays {
-        w.write_varint(2048);
-        w.write_raw(arr);
-    }
-    w.write_varint(0); // block light arrays
-}
-
-/// Writes a BitSet as a VarInt byte count followed by little-endian bits.
-fn write_bitset(w: &mut Writer, bits: &[bool]) {
-    let mut bytes = vec![0u8; bits.len().div_ceil(8)];
-    for (i, &on) in bits.iter().enumerate() {
-        if on {
-            bytes[i / 8] |= 1 << (i % 8);
-        }
-    }
-    while bytes.last() == Some(&0) {
-        bytes.pop();
-    }
-    w.write_varint(bytes.len() as i32);
-    w.write_raw(&bytes);
+    w.write_raw(&first);
+    w.write_varint(2048);
+    w.write_raw(&[0xFFu8; 2048]);
+    // Block light arrays: none.
+    w.write_varint(0);
 }
 
 /// Blocks a mob or item can pass through when looking for the ground.
@@ -1455,6 +1623,50 @@ mod tests {
         let fbs = fsections[0].as_compound().unwrap().get_compound("block_states").unwrap();
         assert!(fbs.get("palette").is_some());
         assert_eq!(flat.get("entities").and_then(|t| t.as_list()).map(|l| l.len()), Some(0));
+    }
+
+    #[test]
+    fn light_updates_follow_block_changes_and_cross_borders() {
+        let ids = KnownIds::load();
+        let mut world = World::new(ids, 0);
+        for cx in 0..=1 {
+            let chunk = world.generated_chunk(cx, 0);
+            world.chunks.insert((cx, 0), chunk);
+        }
+        world.ensure_light_loaded();
+        assert!(world.chunks[&(0, 0)].light.is_some());
+        // Open sky above the flat ground: sky 15, no block light.
+        assert_eq!(world.light_levels(4, -60, 4), (15, 0));
+        // Below the grass block is dark.
+        assert_eq!(world.light_levels(4, -62, 4).0, 0);
+
+        // A torch placed at the chunk border lights the neighbour chunk.
+        let torch = data::block_default("minecraft:torch").unwrap();
+        assert!(world.set_block(15, -60, 4, torch));
+        let changed = world.relight_area(0, 0);
+        assert!(changed.contains(&(0, 0)) && changed.contains(&(1, 0)));
+        assert_eq!(world.light_levels(15, -60, 4), (15, 14));
+        assert_eq!(world.light_levels(16, -60, 4).1, 13, "light crosses the chunk border");
+        assert!(world.chunk_light_data(0, 0).is_some());
+
+        // Removing the torch removes its light again (no stale light).
+        assert!(world.set_block(15, -60, 4, world.ids.air));
+        world.relight_area(0, 0);
+        assert_eq!(world.light_levels(15, -60, 4).1, 0);
+        assert_eq!(world.light_levels(16, -60, 4).1, 0);
+
+        // The same edit in a terrain world keeps the local light packet
+        // decodable and updates the stored chunk payload.
+        let mut terrain = World::with_level_type(KnownIds::load(), 12345, LevelType::Default);
+        let chunk = terrain.generated_chunk(0, 0);
+        terrain.chunks.insert((0, 0), chunk);
+        terrain.ensure_light_loaded();
+        let (sx, sy, sz) = terrain.find_spawn();
+        let (sky, block) = terrain.light_levels(sx, sy + 2, sz);
+        assert_eq!(sky, 15, "open sky at spawn");
+        assert_eq!(block, 0);
+        let payload = terrain.chunk_payload(0, 0);
+        assert!(!payload.is_empty());
     }
 
     #[test]
