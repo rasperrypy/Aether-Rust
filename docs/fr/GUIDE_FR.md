@@ -38,8 +38,9 @@ Paper, Spigot ou Fabric.
 - **Implémenté mais non vérifié de bout en bout** : le mode en ligne (RSA-1024, AES-128/CFB8,
   vérification `hasJoined` via HTTPS). Testé uniquement par tests unitaires.
 - **Non implémenté ou très simplifié** : reproduction/apprivoisement, variantes et équipement
-  des créatures, pathfinding et knockback, nether/end, structures, ravines, aquifères complets,
-  génération vanilla complète (surfaces, features et structures vanilla restent à porter), blocs fonctionnels au-delà de
+  des créatures, pathfinding et knockback, nether/end, structures, ravines/carvers,
+  génération vanilla complète (surfaces, features et structures vanilla restent à porter ;
+  les grottes et aquifères du routeur de bruit sont portés), blocs fonctionnels au-delà de
   coffre/fourneau/établi (panneaux, hoppers, dispensateurs, ...), physique et collisions
   complètes des joueurs, armure/effets, composants d'objet, coffres doubles, recettes spéciales
   et autres stations (fumoir, souffleur, tailleur de pierre, table de forge), drag dans les
@@ -138,11 +139,12 @@ authentification et commandes RCON, et endpoint HTTP `/metrics`.
   comparés bloc par bloc et cellule de biome par cellule de biome au jar serveur officiel
   (graine 12345, 1 005 points de référence de biomes, 3 chunks complets). Les couches Aether
   restent approximatives par-dessus : surfaces par biome, deepslate sous y = 0, minerais par
-  bandes, arbres et plantes par biome, glace. Les règles de surface, features et structures
-  vanilla ne sont pas encore portées : une même graine ne donne donc pas encore un monde
-  entièrement identique à la vanilla. Pas de
-  structures, de ravines, d'aquifères complets ni de nether/end ; arbres et plantes sont limités
-  à leur chunk.
+  bandes, arbres et plantes par biome, glace. Les grottes de bruit et les aquifères du routeur
+  sont exacts, mais les règles de surface, features, carvers et structures vanilla ne sont pas
+  encore portés : une même graine ne donne donc pas encore un monde entièrement identique à la
+  vanilla. Le spawn par défaut est propre à Aether (recherche d'une colonne herbeuse sèche) et
+  non le `spawn_target` vanilla. Pas de structures, de ravines/carvers ni de nether/end ; arbres
+  et plantes sont limités à leur chunk.
 - Lumière dynamique simplifiée : lumière du ciel et des blocs calculée par chunk, blocs
   émissifs, recalcul des 9 chunks autour de chaque changement et paquets `LightUpdate` ; pas de
   moteur incrémental ni d'éclairage lissé.

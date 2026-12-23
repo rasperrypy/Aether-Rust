@@ -909,16 +909,25 @@ mod tests {
     }
 
     #[test]
-    fn blended_noise_is_deterministic() {
+    fn blended_noise_is_deterministic_and_position_dependent() {
         let mut root = worldgen_root(12345);
         let mut random = root.from_hash_of("minecraft:terrain");
         let a = BlendedNoise::new(0.25, 0.125, 80.0, 160.0, 8.0, &mut random);
         let mut root = worldgen_root(12345);
         let mut random = root.from_hash_of("minecraft:terrain");
         let b = BlendedNoise::new(0.25, 0.125, 80.0, 160.0, 8.0, &mut random);
-        let va = a.get(1.5, 70.25, -3.75);
-        let vb = b.get(1.5, 70.25, -3.75);
-        assert_eq!(va, vb);
-        assert!(va.is_finite());
+        let points = [(1.5, 70.25, -3.75), (0.0, 0.0, 0.0), (-123.25, -40.5, 987.125)];
+        let mut values = Vec::new();
+        for (x, y, z) in points {
+            let va = a.get(x, y, z);
+            let vb = b.get(x, y, z);
+            assert_eq!(va, vb, "blended noise must be deterministic at {x},{y},{z}");
+            assert!(va.is_finite(), "blended noise must be finite at {x},{y},{z}");
+            values.push(va);
+        }
+        assert!(
+            values.iter().any(|&v| (v - values[0]).abs() > 1.0e-4),
+            "blended noise must vary with position: {values:?}"
+        );
     }
 }

@@ -407,6 +407,6 @@ mod tests {
             assert_eq!(got, format!("minecraft:{expected_biome}"), "biome at quart {qx},{qy},{qz}");
             checked += 1;
         }
-        assert!(checked >= 500, "expected a large biome reference set, got {checked}");
+        assert_eq!(checked, 1005, "biome reference fixture must be fully checked");
     }
 }

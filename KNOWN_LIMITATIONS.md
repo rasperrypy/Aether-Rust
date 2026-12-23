@@ -33,8 +33,14 @@ the code at the time of writing; see `IMPLEMENTATION_STATUS.md` for what is veri
     and stone blobs; trees including pale oak, giant mushrooms, cacti, flowers, grass, ferns,
     dead bushes, seagrass and frozen-ocean ice). Vanilla surface material rules, features,
     structures, carvers, decoration and exact ore distribution are **not** ported yet, so a
-    seed still does not produce a fully vanilla world: only the base terrain, biome placement,
-    caves and aquifers are vanilla-exact.
+    seed still does not produce a fully vanilla world. The base terrain, biome placement and
+    the noise caves and aquifers produced by the density router are vanilla-exact; vanilla
+    carvers (cave/canyon carving pass) are absent, and the router's `beardifier`,
+    `blend_alpha` and `blend_offset` fields are constant stubs (no beardifier/legacy-blend
+    evaluation).
+- The default-world spawn (`find_spawn_column`) is Aether's own outward search for a dry
+  grassy column; it does not run vanilla's `spawn_target` / `/locate` logic, so the spawn
+  position can differ from vanilla even when the terrain is identical.
 - Biome ids are stored per 4×4×4 cell (64 cells per section), sent in the chunk biome
   containers and saved in Anvil NBT. Biome cells come from the vanilla climate volume for the
   chunk. Trees and plants are clipped to their own chunk (they do not cross chunk borders),

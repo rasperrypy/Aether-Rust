@@ -2,9 +2,9 @@
 //!
 //! Step 1 (this module's first milestone) reproduces the exact vanilla
 //! random sources, noise stacks, density-function router, multi-noise biome
-//! lookup and noise aquifers. Surface material rules, carvers, features,
-//! structures and decorations are still handled by Aether's own generator and
-//! are documented in `KNOWN_LIMITATIONS.md`.
+//! lookup, noise caves and noise aquifers. Surface material rules and features
+//! are still Aether approximations on top; vanilla features, structures,
+//! carvers and decorations are not ported yet. See `KNOWN_LIMITATIONS.md`.
 
 pub mod aquifer;
 pub mod biome;

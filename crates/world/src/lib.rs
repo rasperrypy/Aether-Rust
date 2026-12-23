@@ -1562,9 +1562,7 @@ mod tests {
         );
         assert!(oceans >= 2, "ocean biomes present: {:?}", counts.keys().filter(|n| n.contains("ocean")).collect::<Vec<_>>());
         assert!(cold > 0, "cold biomes present");
-        for &count in counts.values() {
-            assert!(count <= 65 * 65);
-        }
+        assert_eq!(counts.values().sum::<usize>(), 25 * 25, "all climate scan samples counted");
         for &biome in ALL_BIOMES {
             assert!(data::biome_id(biome.name()).is_some(), "unregistered {}", biome.name());
             assert_eq!(biome.id() as i32, data::biome_id(biome.name()).unwrap());
