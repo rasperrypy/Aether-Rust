@@ -68,12 +68,16 @@ pub async fn handle(mut stream: TcpStream, shared: Arc<Shared>, conn_id: u64) {
     let mut peek = [0u8; 1];
     match tokio::time::timeout(Duration::from_secs(5), stream.peek(&mut peek)).await {
         Ok(Ok(1)) if peek[0] == 0xFE => {
+            let (motd, max_players) = {
+                let cfg = shared.config();
+                (cfg.motd.clone(), cfg.max_players as usize)
+            };
             let response = legacy_ping_response(
                 aether_protocol::PROTOCOL_VERSION,
                 ids::VERSION_NAME,
-                &shared.config().motd,
+                &motd,
                 shared.online.load(Ordering::Relaxed),
-                shared.config().max_players as usize,
+                max_players,
             );
             let _ = answer_legacy_ping(&mut stream, &response).await;
             return;
